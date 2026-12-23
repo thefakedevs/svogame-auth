@@ -43,6 +43,9 @@ pub struct MatchResponse {
     pub ended_at: Option<DateTime<Utc>>,
     pub duration_ms: Option<i64>,
     pub winning_team: Option<String>,
+    pub mode_id: Option<String>,
+    pub scores: Option<BTreeMap<String, u32>>,
+    pub end_reason: Option<String>,
     pub status: String,
     pub events_processed: i64,
     pub player_count: i64,
@@ -133,6 +136,9 @@ pub struct MatchListItemResponse {
     pub ended_at: Option<DateTime<Utc>>,
     pub duration_ms: Option<i64>,
     pub winning_team: Option<String>,
+    pub mode_id: Option<String>,
+    pub scores: Option<BTreeMap<String, u32>>,
+    pub end_reason: Option<String>,
     pub team_won: Option<bool>,
     pub status: String,
 }
@@ -751,6 +757,13 @@ fn match_response(bundle: MatchBundle) -> MatchResponse {
         ended_at: bundle.match_model.ended_at,
         duration_ms: bundle.match_model.duration_ms,
         winning_team: bundle.match_model.winning_team,
+        mode_id: bundle.match_model.mode_id,
+        scores: bundle
+            .match_model
+            .scores
+            .as_deref()
+            .and_then(|s| serde_json::from_str(s).ok()),
+        end_reason: bundle.match_model.end_reason,
         status: bundle.match_model.status,
         events_processed: bundle.match_model.event_count,
         player_count: bundle.match_model.player_count,
@@ -834,6 +847,12 @@ fn match_list_item(player_match: PlayerMatch) -> MatchListItemResponse {
         ended_at: model.ended_at,
         duration_ms: model.duration_ms,
         winning_team: model.winning_team,
+        mode_id: model.mode_id,
+        scores: model
+            .scores
+            .as_deref()
+            .and_then(|s| serde_json::from_str(s).ok()),
+        end_reason: model.end_reason,
         team_won,
         status: model.status,
     }

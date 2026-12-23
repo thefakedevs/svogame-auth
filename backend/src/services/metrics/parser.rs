@@ -189,6 +189,57 @@ mod tests {
     }
 
     #[test]
+    fn trigger_sides_absolute_time_and_results() {
+        let start = event(
+            "game_started",
+            0,
+            &format!(r#""gameId":"{GAME}","map":"test","modeId":"trigger""#),
+        );
+        let presence = event(
+            "trigger_presence",
+            2000,
+            &format!(
+                r#""ticks":40,"players":{{"{A}":{{"red":{{"triggerTicks":11,"outerTicks":0}},"blue":{{"triggerTicks":5,"outerTicks":13}}}},"{C}":{{}}}}"#
+            ),
+        );
+        let finish = event(
+            "game_ended",
+            2001,
+            &format!(
+                r#""gameId":"{GAME}","winningTeam":"green","scores":{{"blue":0,"red":0,"green":1}},"reason":"limit""#
+            ),
+        );
+        let body = [
+            start,
+            join(A, "A", "blue", 1),
+            join(B, "B", "blue", 2),
+            join(C, "C", "green", 3),
+            join(D, "D", "Spectators", 4),
+            death(B, Some(A), 10),
+            presence.clone(),
+            presence,
+            finish,
+        ]
+        .join("\n");
+        let timeline = parse(&body).unwrap();
+        assert_eq!(timeline.aggregate.players.len(), 3);
+        assert_eq!(player(&timeline, A).stats.teamkills, 1);
+        assert_eq!(player(&timeline, A).stats.trigger_time_ms, Some(800));
+        assert_eq!(player(&timeline, A).stats.outer_zone_time_ms, Some(650));
+        assert_eq!(player(&timeline, C).stats.trigger_time_ms, Some(0));
+        assert_eq!(player(&timeline, C).stats.wins, 1);
+        assert_eq!(timeline.aggregate.scores.as_ref().unwrap()["green"], 1);
+        assert!(parse(&body.replace("triggerTicks\":11", "triggerTicks\":41")).is_err());
+        assert!(parse(&body.replace("winningTeam\":\"green", "winningTeam\":\"blue")).is_err());
+        let cancel = body
+            .replace("\"limit\"", "\"cancelled\"")
+            .replace("\"winningTeam\":\"green\"", "\"winningTeam\":null");
+        let cancelled = parse(&cancel).unwrap();
+        assert_eq!(cancelled.aggregate.status, "cancelled");
+        assert_eq!(player(&cancelled, C).stats.matches_played, 0);
+    }
+
+    #[test]
     fn calculates_kills_assists_at_threshold_and_clears_context() {
         let body = [
             start(),

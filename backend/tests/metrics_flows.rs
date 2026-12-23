@@ -317,6 +317,159 @@ async fn upload_raw(app: &TestApp, game_id: &str, body: &str, secret: &str) -> r
         .expect("send metric timeline")
 }
 
+#[tokio::test]
+async fn trigger_result_and_zone_times_survive_ingestion_and_repeated_upload() {
+    let app = TestApp::spawn().await;
+    let start = 1_700_000_000_000_i64;
+    let snapshot = serde_json::json!({
+        "type":"trigger_presence", "timestampMs":start + 20000, "ticks":400,
+        "players":{ (A):{"blue":{"triggerTicks":267,"outerTicks":133}}, (C):{"green":{"triggerTicks":0,"outerTicks":140}} }
+    }).to_string();
+    let timeline = [
+        serde_json::json!({"type":"game_started", "timestampMs":start, "gameId":GAME, "map":"trigger-test", "modeId":"trigger"}).to_string(),
+        join(A, "Alpha", "blue", start + 1),
+        join(B, "Bravo", "red", start + 2),
+        join(C, "Charlie", "green", start + 3),
+        join(D, "Observer", "Spectators", start + 4),
+        snapshot.clone(), snapshot,
+        serde_json::json!({"type":"game_ended", "timestampMs":start + 21000, "gameId":GAME, "winningTeam":"blue", "reason":"timeout", "scores":{"red":2,"blue":6,"green":1}}).to_string(),
+    ].join("\n");
+    assert_eq!(
+        upload_raw(&app, GAME, &timeline, SECRET).await.status(),
+        StatusCode::CREATED
+    );
+    assert_eq!(
+        upload_raw(&app, GAME, &timeline, SECRET).await.status(),
+        StatusCode::OK
+    );
+    let read = async |url: String| {
+        let response = app.get_without_auth(&url).await;
+        assert_eq!(response.status(), StatusCode::OK, "{url}");
+        response.json::<Value>().await.expect("metrics JSON")
+    };
+    let details = read(format!("/api/metrics/matches/{GAME}")).await;
+    assert_eq!(details["modeId"], "trigger");
+    assert_eq!(details["endReason"], "timeout");
+    assert_eq!(details["winningTeam"], "blue");
+    assert_eq!(details["scores"]["green"], 1);
+    assert_eq!(details["players"].as_array().unwrap().len(), 3);
+    let stats = read(format!("/api/metrics/players/{A}/stats")).await;
+    assert_eq!(stats["triggerTimeMs"], 13_350);
+    assert_eq!(stats["outerZoneTimeMs"], 6_650);
+    assert_eq!(stats["wins"], 1);
+    let green = read(format!("/api/metrics/matches/{GAME}/players/{C}")).await;
+    assert_eq!(green["triggerTimeMs"], 0);
+    assert_eq!(green["outerZoneTimeMs"], 7_000);
+    let history = read(format!("/api/metrics/players/{B}/matches")).await;
+    assert_eq!(history["matches"][0]["modeId"], "trigger");
+    assert_eq!(history["matches"][0]["scores"]["blue"], 6);
+    assert_eq!(history["matches"][0]["teamWon"], false);
+}
+
+#[tokio::test]
+async fn existing_ctf_data_survives_trigger_upgrade_and_repeated_startup() {
+    use auth::services::metrics_migration::CreateMetricsTables;
+    use sea_orm::{ConnectionTrait, DbBackend};
+    use sea_orm_migration::{MigrationTrait, SchemaManager};
+    let app = TestApp::spawn().await;
+    assert_eq!(app.db.get_database_backend(), DbBackend::Sqlite);
+    let response = upload_raw(&app, GAME, &complete_timeline(GAME), SECRET).await;
+    assert_eq!(response.status(), StatusCode::CREATED);
+    // Reproduce the old schema inside this test's throwaway SQLite database.
+    for (table, column) in [
+        ("metric_match", "mode_id"),
+        ("metric_match", "scores"),
+        ("metric_match", "end_reason"),
+        ("metric_player_match_stat", "trigger_time_ms"),
+        ("metric_player_match_stat", "outer_zone_time_ms"),
+    ] {
+        app.db
+            .execute_unprepared(&format!("ALTER TABLE {table} DROP COLUMN {column}"))
+            .await
+            .unwrap();
+    }
+    let schema = SchemaManager::new(&app.db);
+    for _ in 0..2 {
+        CreateMetricsTables.up(&schema).await.unwrap();
+    }
+    let old = app
+        .get_without_auth(&format!("/api/metrics/matches/{GAME}"))
+        .await
+        .json::<Value>()
+        .await
+        .unwrap();
+    assert_eq!(old["winningTeam"], "Attack");
+    assert!(old["scores"].is_null());
+    let stats = app
+        .get_without_auth(&format!("/api/metrics/players/{A}/stats"))
+        .await
+        .json::<Value>()
+        .await
+        .unwrap();
+    assert_eq!(stats["wins"], 1);
+    assert!(stats["triggerTimeMs"].is_null());
+    assert!(stats["outerZoneTimeMs"].is_null());
+}
+
+#[tokio::test]
+#[ignore = "requires an integrated game-suite trigger demo capture"]
+async fn replay_neoforge_trigger_capture() {
+    let path = std::env::var("SVO_TRIGGER_NDJSON").unwrap();
+    let data = std::fs::read_to_string(path).unwrap();
+    let events: Vec<Value> = data
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let id = events.first().unwrap()["gameId"].as_str().unwrap();
+    let last = events.last().unwrap();
+    let player = events
+        .iter()
+        .find(|e| e["nickname"] == "SvoPackDemo")
+        .unwrap()["playerId"]
+        .as_str()
+        .unwrap();
+    let stats = &events
+        .iter()
+        .rev()
+        .find(|e| e["type"] == "trigger_presence")
+        .unwrap()["players"][player];
+    let ms = |key: &str| {
+        stats
+            .as_object()
+            .unwrap()
+            .values()
+            .map(|side| side[key].as_i64().unwrap() * 50)
+            .sum::<i64>()
+    };
+    let app = TestApp::spawn().await;
+    for status in [StatusCode::CREATED, StatusCode::OK] {
+        let response = upload_raw(&app, id, &data, SECRET).await;
+        assert_eq!(
+            response.status(),
+            status,
+            "{}",
+            response.text().await.unwrap()
+        );
+    }
+    let result = app
+        .get_without_auth(&format!("/api/metrics/matches/{id}"))
+        .await
+        .json::<Value>()
+        .await
+        .unwrap();
+    assert_eq!(result["modeId"], "trigger");
+    assert_eq!(result["scores"], last["scores"]);
+    assert_eq!(result["winningTeam"], last["winningTeam"]);
+    let read = app
+        .get_without_auth(&format!("/api/metrics/players/{player}/stats"))
+        .await
+        .json::<Value>()
+        .await
+        .unwrap();
+    assert_eq!(read["triggerTimeMs"], ms("triggerTicks"));
+    assert_eq!(read["outerZoneTimeMs"], ms("outerTicks"));
+}
+
 fn complete_timeline(game_id: &str) -> String {
     let start = 1_700_000_000_000_i64;
     [

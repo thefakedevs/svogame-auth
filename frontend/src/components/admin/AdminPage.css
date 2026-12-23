@@ -166,6 +166,14 @@
   border-color: rgba(72, 129, 255, 0.42);
 }
 
+.admin-match-team.is-green {
+  border-color: rgba(91, 196, 123, 0.42);
+}
+
+.admin-match-team.is-green .admin-match-team-header {
+  background: rgba(91, 196, 123, 0.09);
+}
+
 .admin-match-team-header {
   display: flex;
   align-items: center;

@@ -1,5 +1,6 @@
 use serde::Deserialize;
 use serde_json::Value;
+use std::collections::BTreeMap;
 use uuid::Uuid;
 
 const MAX_GAME_NUMBER: f64 = f32::MAX as f64;
@@ -25,11 +26,19 @@ pub enum TimelineEvent {
         timestamp_ms: i64,
         game_id: Uuid,
         map: String,
+        mode_id: Option<String>,
     },
     GameEnded {
         timestamp_ms: i64,
         game_id: Uuid,
         winning_team: Option<String>,
+        scores: Option<BTreeMap<String, u32>>,
+        reason: Option<String>,
+    },
+    TriggerPresence {
+        timestamp_ms: i64,
+        ticks: u32,
+        players: BTreeMap<Uuid, BTreeMap<String, SidePresence>>,
     },
     PlayerJoined {
         timestamp_ms: i64,
@@ -91,6 +100,7 @@ impl TimelineEvent {
         match self {
             Self::GameStarted { timestamp_ms, .. }
             | Self::GameEnded { timestamp_ms, .. }
+            | Self::TriggerPresence { timestamp_ms, .. }
             | Self::PlayerJoined { timestamp_ms, .. }
             | Self::PlayerLeft { timestamp_ms, .. }
             | Self::PlayerTeamChanged { timestamp_ms, .. }
@@ -106,6 +116,7 @@ impl TimelineEvent {
         match self {
             Self::GameStarted { .. } => "game_started",
             Self::GameEnded { .. } => "game_ended",
+            Self::TriggerPresence { .. } => "trigger_presence",
             Self::PlayerJoined { .. } => "player_joined",
             Self::PlayerLeft { .. } => "player_left",
             Self::PlayerTeamChanged { .. } => "player_team_changed",
@@ -154,6 +165,7 @@ pub fn parse_event(bytes: &[u8], line: u64) -> Result<Option<TimelineEvent>, Par
                 timestamp_ms: timestamp(raw.timestamp_ms, line, event_type)?,
                 game_id: uuid(&raw.game_id, line, event_type, "gameId")?,
                 map: non_empty(raw.map, line, event_type, "map")?,
+                mode_id: normalize_optional(raw.mode_id),
             }
         }
         "game_ended" => {
@@ -162,6 +174,29 @@ pub fn parse_event(bytes: &[u8], line: u64) -> Result<Option<TimelineEvent>, Par
                 timestamp_ms: timestamp(raw.timestamp_ms, line, event_type)?,
                 game_id: uuid(&raw.game_id, line, event_type, "gameId")?,
                 winning_team: normalize_optional(raw.winning_team),
+                scores: raw.scores,
+                reason: normalize_optional(raw.reason),
+            }
+        }
+        "trigger_presence" => {
+            let raw: TriggerSnapshot = decode(value, line, event_type)?;
+            for sides in raw.players.values() {
+                let total: u64 = sides
+                    .values()
+                    .map(|s| u64::from(s.trigger_ticks) + u64::from(s.outer_ticks))
+                    .sum();
+                if total > u64::from(raw.ticks) || sides.keys().any(|id| !is_trigger_side(id)) {
+                    return Err(invalid(
+                        line,
+                        event_type,
+                        "invalid side or presence exceeds elapsed ticks".to_owned(),
+                    ));
+                }
+            }
+            TimelineEvent::TriggerPresence {
+                timestamp_ms: timestamp(raw.timestamp_ms, line, event_type)?,
+                ticks: raw.ticks,
+                players: raw.players,
             }
         }
         "player_joined" => {
@@ -375,14 +410,36 @@ fn strip_utf8_bom(bytes: &[u8]) -> &[u8] {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct GameStarted {
+    mode_id: Option<String>,
     timestamp_ms: i64,
     game_id: String,
     map: String,
 }
 
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SidePresence {
+    pub trigger_ticks: u32,
+    pub outer_ticks: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TriggerSnapshot {
+    timestamp_ms: i64,
+    ticks: u32,
+    players: BTreeMap<Uuid, BTreeMap<String, SidePresence>>,
+}
+
+pub fn is_trigger_side(name: &str) -> bool {
+    matches!(name, "red" | "blue" | "green")
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct GameEnded {
+    scores: Option<BTreeMap<String, u32>>,
+    reason: Option<String>,
     timestamp_ms: i64,
     game_id: String,
     winning_team: Option<String>,

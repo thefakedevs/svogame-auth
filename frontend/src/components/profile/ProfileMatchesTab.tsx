@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { getMatch, getPlayerMatches, type MatchResponse, type PlayerMatchesResponse } from '../../api/metrics'
 import { ApiError, toDisplayError } from '../../api/http'
 import PlayerHead from '../metrics/PlayerHead'
+import { teamLabel, teamClass, teamOrder, matchLabel, matchOutcome, objectiveTime } from '../metrics/matchDisplay'
 import AppPortal from '../../shared/ui/portal/AppPortal'
 import ProfileSkeleton from './ProfileSkeleton'
 
@@ -33,33 +34,8 @@ function teamName(player: MatchResponse['players'][number]) {
   return player.finalTeam ?? player.initialTeam ?? 'Без команды'
 }
 
-function teamLabel(team: string | null) {
-  if (!team) return 'Не определён'
-  if (team.toLowerCase() === 'attack') return 'Атака'
-  if (team.toLowerCase() === 'defense') return 'Защита'
-  return team
-}
-
-function teamClass(team: string) {
-  const normalized = team.toLowerCase()
-  return normalized === 'attack' ? 'is-attack' : normalized === 'defense' ? 'is-defense' : ''
-}
-
-function teamOrder(name: string) {
-  const normalized = name.toLowerCase()
-  if (normalized === 'attack') return 0
-  if (normalized === 'defense') return 1
-  return 2
-}
-
 function isWinningTeam(team: string, winningTeam: string | null) {
   return team.toLowerCase() === winningTeam?.toLowerCase()
-}
-
-function matchOutcome(teamWon: boolean | null | undefined) {
-  if (teamWon === true) return { label: 'Победа', className: 'is-won' }
-  if (teamWon === false) return { label: 'Поражение', className: 'is-lost' }
-  return { label: 'Неизвестно', className: 'is-unknown' }
 }
 
 function TeamPlayers({
@@ -67,28 +43,31 @@ function TeamPlayers({
   players,
   playerId,
   isWinner,
+  score,
 }: {
   team: string
   players: MatchResponse['players']
   playerId: string
   isWinner: boolean
+  score?: number
 }) {
   return (
     <section className={`profile-match-team ${teamClass(team)} ${isWinner ? 'is-winner' : ''}`}>
       <header className="profile-match-team-header">
         <div>
-          <h3>{teamLabel(team)}</h3>
+          <h3>{teamLabel(team)}{score != null && ` · ${score}`}</h3>
         </div>
         {isWinner ? <span className="ui-badge ui-badge-success">Победа</span> : null}
       </header>
       <div className="profile-match-players-wrap">
         <table className="profile-match-players">
-          <thead><tr><th>Никнейм</th><th>K / D / A</th><th>Урон</th><th>Техника</th><th>K/D</th></tr></thead>
+          <thead><tr><th>Никнейм</th><th>K / D / A</th><th>Урон</th><th>Техника</th><th>K/D</th>{score != null && <><th>В триггере</th><th title="Время в горячей зоне вне триггера">Горячая зона</th></>}</tr></thead>
           <tbody>{players.map((player) => (
             <tr key={player.playerId} className={player.playerId === playerId ? 'is-current-player' : ''}>
               <td><span className="profile-match-player"><PlayerHead playerId={player.playerId} nickname={player.nickname} /><strong>{player.nickname}</strong></span></td>
               <td>{player.kills} / {player.deaths} / {player.assists}</td>
               <td>{numberFormatter.format(player.damageDealt)}</td><td>{player.vehicleDestructions}</td><td>{player.kd}</td>
+              {score != null && <><td>{objectiveTime(player.triggerTimeMs)}</td><td>{objectiveTime(player.outerZoneTimeMs)}</td></>}
             </tr>
           ))}</tbody>
         </table>
@@ -121,14 +100,14 @@ function MatchDetails({ match, playerId, onClose }: { match: MatchResponse; play
       <div className="ui-modal-backdrop profile-match-modal-backdrop" role="presentation" onMouseDown={onClose}>
         <section className="ui-modal profile-match-modal" role="dialog" aria-modal="true" aria-labelledby="profile-match-title" onMouseDown={(event) => event.stopPropagation()}>
           <div className="ui-modal-header">
-            <div><span className="ui-section-title">Детали матча</span><h2 id="profile-match-title">{match.map}</h2></div>
+            <div><span className="ui-section-title">Детали матча</span><h2 id="profile-match-title">{matchLabel(match)}</h2></div>
             <button className="btn btn-sm" type="button" onClick={onClose} aria-label="Закрыть">×</button>
           </div>
           <div className="profile-match-meta">
             <span>{dateFormatter.format(new Date(match.startedAt))}</span><span>{formatDuration(match.durationMs)}</span>
           </div>
           <div className="profile-match-team-list">
-            {teams.map(([team, players]) => <TeamPlayers key={team} team={team} players={players} playerId={playerId} isWinner={isWinningTeam(team, match.winningTeam)} />)}
+            {teams.map(([team, players]) => <TeamPlayers key={team} team={team} players={players} playerId={playerId} score={match.scores?.[team]} isWinner={isWinningTeam(team, match.winningTeam)} />)}
           </div>
         </section>
       </div>
@@ -180,11 +159,11 @@ export default function ProfileMatchesTab({ playerId }: { playerId: string }) {
         <div className="ui-card-header"><div><h2 className="card-title">Ваши матчи</h2><p className="profile-subtle">Здесь собраны результаты всех сыгранных матчей.</p></div></div>
         {data?.matches.length ? <div className="profile-match-list">{data.matches.map((match) => (
           (() => {
-            const outcome = matchOutcome(match.teamWon)
+            const outcome = matchOutcome(match)
             return (
               <button className="profile-match-row" type="button" key={match.gameId} onClick={() => void openMatch(match.gameId)}>
                 <span className={`profile-match-result ${outcome.className}`}>{outcome.label}</span>
-                <span><strong>{match.map}</strong><small>{dateFormatter.format(new Date(match.startedAt))}</small></span>
+                <span><strong>{matchLabel(match)}</strong><small>{dateFormatter.format(new Date(match.startedAt))}</small></span>
                 <span><small>Длительность</small><strong>{formatDuration(match.durationMs)}</strong></span>
                 <span><small>Победитель</small><strong>{match.winningTeam ? teamLabel(match.winningTeam) : '—'}</strong></span>
                 <span className="profile-match-open">{detailsLoading === match.gameId ? <><MatchLoader small /> Загрузка…</> : 'Подробнее →'}</span>

@@ -91,6 +91,14 @@ pub async fn persist_timeline(
         end_timestamp_ms: Set(timeline.aggregate.end_timestamp_ms),
         duration_ms: Set(timeline.aggregate.duration_ms()),
         winning_team: Set(timeline.aggregate.winning_team.clone()),
+        mode_id: Set(timeline.aggregate.mode_id.clone()),
+        scores: Set(timeline
+            .aggregate
+            .scores
+            .as_ref()
+            .map(serde_json::to_string)
+            .transpose()?),
+        end_reason: Set(timeline.aggregate.end_reason.clone()),
         status: Set(timeline.aggregate.status.to_string()),
         event_count: Set(timeline.aggregate.event_count as i64),
         player_count: Set(timeline.aggregate.players.len() as i64),
@@ -279,6 +287,8 @@ fn stat_model(
         game_id: Set(game_id),
         player_id: Set(player.player_id),
         kills: Set(stats.kills),
+        trigger_time_ms: Set(stats.trigger_time_ms),
+        outer_zone_time_ms: Set(stats.outer_zone_time_ms),
         deaths: Set(stats.deaths),
         assists: Set(stats.assists),
         teamkills: Set(stats.teamkills),
@@ -413,7 +423,12 @@ fn legacy_discord_embeds(aggregate: &MatchAggregate) -> Vec<Value> {
     let duration_seconds = aggregate.duration_ms().unwrap_or_default() / 1000;
     let footer = json!({ "text": format!("⏱ Длительность: {:02}:{:02}", duration_seconds / 60, duration_seconds % 60) });
     let mut fields = Vec::new();
-    for team in ["Attack", "Defense"] {
+    let sides: &[&str] = if aggregate.mode_id.as_deref() == Some("trigger") {
+        &["blue", "red", "green"]
+    } else {
+        &["Attack", "Defense"]
+    };
+    for &team in sides {
         let mut players = aggregate
             .players
             .iter()
@@ -429,10 +444,20 @@ fn legacy_discord_embeds(aggregate: &MatchAggregate) -> Vec<Value> {
                 .partial_cmp(&left.stats.damage_dealt)
                 .unwrap_or(std::cmp::Ordering::Equal)
         });
-        let base_name = if team == "Attack" {
-            "🔴 Атака"
-        } else {
-            "🔵 Защита"
+        let label = match team {
+            "blue" => "🔵 Синие",
+            "green" => "🟢 Зелёные",
+            "red" => "🔴 Красные",
+            "Attack" => "🔴 Атака",
+            _ => "🔵 Защита",
+        };
+        let base_name = match aggregate
+            .scores
+            .as_ref()
+            .and_then(|scores| scores.get(team))
+        {
+            Some(score) => format!("{label} · {score}"),
+            None => label.to_owned(),
         };
         let name = if aggregate.winning_team.as_deref() == Some(team) {
             format!("🏆 {base_name}")
@@ -625,6 +650,12 @@ fn truncate_chars(value: &str, limit: usize) -> String {
 }
 
 pub fn merge_stats(target: &mut PlayerStats, source: &crate::entities::MetricPlayerMatchStatModel) {
+    if let Some(time) = source.trigger_time_ms {
+        *target.trigger_time_ms.get_or_insert(0) += time;
+    }
+    if let Some(time) = source.outer_zone_time_ms {
+        *target.outer_zone_time_ms.get_or_insert(0) += time;
+    }
     target.kills += source.kills;
     target.deaths += source.deaths;
     target.assists += source.assists;

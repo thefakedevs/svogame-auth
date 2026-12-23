@@ -231,6 +231,14 @@
   border-color: rgba(72, 129, 255, 0.42);
 }
 
+.profile-match-team.is-green {
+  border-color: rgba(91, 196, 123, 0.42);
+}
+
+.profile-match-team.is-green .profile-match-team-header {
+  background: rgba(91, 196, 123, 0.09);
+}
+
 .profile-match-team-header {
   display: flex;
   align-items: center;

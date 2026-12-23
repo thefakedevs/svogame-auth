@@ -7,6 +7,8 @@ pub struct Model {
     pub id: Uuid,
     pub game_id: Uuid,
     pub player_id: Uuid,
+    pub trigger_time_ms: Option<i64>,
+    pub outer_zone_time_ms: Option<i64>,
     pub kills: i64,
     pub deaths: i64,
     pub assists: i64,

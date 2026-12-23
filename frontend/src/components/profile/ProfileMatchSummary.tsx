@@ -1,4 +1,5 @@
 import type { PlayerStatsResponse } from '../../api/metrics'
+import { objectiveTime } from '../metrics/matchDisplay'
 
 const numberFormatter = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 })
 
@@ -11,6 +12,11 @@ export default function ProfileMatchSummary({ stats }: { stats: PlayerStatsRespo
     ['K/D', stats.kd],
     ['Урон', numberFormatter.format(stats.damageDealt)],
   ]
+
+  if (stats.triggerTimeMs != null) {
+    values.push(['В триггере', objectiveTime(stats.triggerTimeMs)])
+    values.push(['Горячая зона вне триггера', objectiveTime(stats.outerZoneTimeMs)])
+  }
 
   return (
     <div className="profile-match-summary">

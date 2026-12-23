@@ -22,6 +22,8 @@ export interface PaginationResponse {
 }
 
 export interface PlayerStats {
+  triggerTimeMs?: number | null
+  outerZoneTimeMs?: number | null
   kills: number
   deaths: number
   assists: number
@@ -90,6 +92,9 @@ export interface PlayerStatsResponse extends PlayerStats {
 }
 
 export interface MatchListItem {
+  modeId?: string | null
+  scores?: Record<string, number> | null
+  endReason?: string | null
   gameId: string
   map: string
   startedAt: string

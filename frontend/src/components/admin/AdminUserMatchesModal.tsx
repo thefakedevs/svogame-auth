@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { getMatch, getPlayerMatches, type MatchResponse, type PlayerMatchesResponse } from '../../api/metrics'
 import { ApiError, toDisplayError } from '../../api/http'
 import PlayerHead from '../metrics/PlayerHead'
+import { teamLabel, teamClass, teamOrder, matchLabel, matchOutcome, objectiveTime } from '../metrics/matchDisplay'
 import AppPortal from '../../shared/ui/portal/AppPortal'
 
 const numberFormatter = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 })
@@ -18,31 +19,6 @@ function formatDuration(value: number | null) {
   const hours = Math.floor(value / 3_600_000)
   const minutes = Math.floor((value % 3_600_000) / 60_000)
   return hours ? `${hours} ч ${minutes} мин` : `${minutes} мин`
-}
-
-function teamLabel(team: string | null) {
-  if (!team) return 'Не определён'
-  if (team.toLowerCase() === 'attack') return 'Атака'
-  if (team.toLowerCase() === 'defense') return 'Защита'
-  return team
-}
-
-function teamClass(team: string) {
-  const normalized = team.toLowerCase()
-  return normalized === 'attack' ? 'is-attack' : normalized === 'defense' ? 'is-defense' : ''
-}
-
-function teamOrder(team: string) {
-  const normalized = team.toLowerCase()
-  if (normalized === 'attack') return 0
-  if (normalized === 'defense') return 1
-  return 2
-}
-
-function outcome(teamWon: boolean | null | undefined) {
-  if (teamWon === true) return { label: 'Победа', className: 'is-won' }
-  if (teamWon === false) return { label: 'Поражение', className: 'is-lost' }
-  return { label: 'Без итога', className: 'is-unknown' }
 }
 
 function MatchDetailsModal({ match, playerId, onClose }: { match: MatchResponse; playerId: string; onClose: () => void }) {
@@ -67,7 +43,7 @@ function MatchDetailsModal({ match, playerId, onClose }: { match: MatchResponse;
         <div className="ui-modal-header">
           <div>
             <span className="ui-section-title">Матч</span>
-            <h2 id="admin-match-details-title">{match.map}</h2>
+            <h2 id="admin-match-details-title">{matchLabel(match)}</h2>
           </div>
           <button className="ui-modal-close" type="button" aria-label="Закрыть детали матча" onClick={onClose}>×</button>
         </div>
@@ -82,12 +58,12 @@ function MatchDetailsModal({ match, playerId, onClose }: { match: MatchResponse;
             return (
               <section key={team} className={`admin-match-team ${teamClass(team)} ${winner ? 'is-winner' : ''}`}>
                 <header className="admin-match-team-header">
-                  <h3>{teamLabel(team)}</h3>
+                  <h3>{teamLabel(team)}{match.scores?.[team] != null && ` · ${match.scores[team]}`}</h3>
                   {winner ? <span className="ui-badge ui-badge-success">Победа</span> : null}
                 </header>
                 <div className="admin-match-team-table-wrap">
                   <table className="admin-match-team-table">
-                    <thead><tr><th>Никнейм</th><th>K / D / A</th><th>Урон</th><th>Техника</th><th>K/D</th></tr></thead>
+                    <thead><tr><th>Никнейм</th><th>K / D / A</th><th>Урон</th><th>Техника</th><th>K/D</th>{match.modeId === 'trigger' && <><th>В триггере</th><th title="Время в горячей зоне вне триггера">Горячая зона</th></>}</tr></thead>
                     <tbody>{players.map((player) => (
                       <tr key={player.playerId} className={player.playerId === playerId ? 'is-profile-player' : ''}>
                         <td><span className="admin-match-player"><PlayerHead playerId={player.playerId} nickname={player.nickname} /><strong>{player.nickname}</strong></span></td>
@@ -95,6 +71,7 @@ function MatchDetailsModal({ match, playerId, onClose }: { match: MatchResponse;
                         <td>{numberFormatter.format(player.damageDealt)}</td>
                         <td>{player.vehicleDestructions}</td>
                         <td>{player.kd}</td>
+                        {match.modeId === 'trigger' && <><td>{objectiveTime(player.triggerTimeMs)}</td><td>{objectiveTime(player.outerZoneTimeMs)}</td></>}
                       </tr>
                     ))}</tbody>
                   </table>
@@ -181,11 +158,11 @@ export default function AdminUserMatchesModal({ userId, username, onClose }: { u
             {loading && !data ? <div className="admin-user-matches-loading">Загружаем матчи…</div> : null}
             {!loading && !error && !data ? <div className="admin-user-matches-empty">Матчей пока нет.</div> : null}
             {data?.matches.length ? <div className="admin-user-match-list">{data.matches.map((match) => {
-              const result = outcome(match.teamWon)
+              const result = matchOutcome(match)
               return (
                 <button key={match.gameId} type="button" className="admin-user-match-row" onClick={() => void openDetails(match.gameId)}>
                   <span className={`admin-user-match-result ${result.className}`}>{result.label}</span>
-                  <span className="admin-user-match-main"><strong>{match.map}</strong><small>{dateFormatter.format(new Date(match.startedAt))}</small></span>
+                  <span className="admin-user-match-main"><strong>{matchLabel(match)}</strong><small>{dateFormatter.format(new Date(match.startedAt))}</small></span>
                   <span><small>Длительность</small><strong>{formatDuration(match.durationMs)}</strong></span>
                   <span><small>Победитель</small><strong>{teamLabel(match.winningTeam)}</strong></span>
                   <span className="admin-user-match-open">{detailsLoading === match.gameId ? 'Загрузка…' : 'Подробнее →'}</span>

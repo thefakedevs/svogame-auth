@@ -20,6 +20,7 @@ impl MigrationTrait for CreateMetricsTables {
         create_match_player(manager).await?;
         create_player_match_stat(manager).await?;
         create_discord_outbox(manager).await?;
+        add_trigger_metrics(manager).await?;
         create_indexes(manager).await
     }
 
@@ -82,6 +83,35 @@ impl MigrationTrait for CreateMetricsTables {
             .await?;
         Ok(())
     }
+}
+
+// Called for new and existing databases. NULL means a historical match without objective data.
+async fn add_trigger_metrics(manager: &SchemaManager<'_>) -> Result<(), DbErr> {
+    for name in ["mode_id", "scores", "end_reason"] {
+        if !manager.has_column("metric_match", name).await? {
+            manager
+                .alter_table(
+                    Table::alter()
+                        .table(MetricMatch::Table)
+                        .add_column(ColumnDef::new(Alias::new(name)).text().null())
+                        .to_owned(),
+                )
+                .await?;
+        }
+    }
+    for name in ["trigger_time_ms", "outer_zone_time_ms"] {
+        if !manager.has_column("metric_player_match_stat", name).await? {
+            manager
+                .alter_table(
+                    Table::alter()
+                        .table(MetricPlayerMatchStat::Table)
+                        .add_column(ColumnDef::new(Alias::new(name)).big_integer().null())
+                        .to_owned(),
+                )
+                .await?;
+        }
+    }
+    Ok(())
 }
 
 async fn create_ingestion(manager: &SchemaManager<'_>) -> Result<(), DbErr> {

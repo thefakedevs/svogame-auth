@@ -2,13 +2,15 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use uuid::Uuid;
 
-use super::model::{DamageSource, TimelineEvent};
+use super::model::{DamageSource, TimelineEvent, is_trigger_side};
 
 const ASSIST_THRESHOLD: f64 = 0.30;
 
 #[derive(Clone, Debug, Default, serde::Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerStats {
+    pub trigger_time_ms: Option<i64>,
+    pub outer_zone_time_ms: Option<i64>,
     pub kills: i64,
     pub deaths: i64,
     pub assists: i64,
@@ -59,6 +61,9 @@ pub struct PlayerAggregate {
 pub struct MatchAggregate {
     pub game_id: Uuid,
     pub map: String,
+    pub mode_id: Option<String>,
+    pub scores: Option<BTreeMap<String, u32>>,
+    pub end_reason: Option<String>,
     pub start_timestamp_ms: i64,
     pub end_timestamp_ms: Option<i64>,
     pub winning_team: Option<String>,
@@ -88,6 +93,8 @@ pub enum AggregationError {
     GameIdMismatch { expected: Uuid, actual: Uuid },
     #[error("game_ended timestamp precedes game_started")]
     EndBeforeStart,
+    #[error("invalid trigger event on line {0}")]
+    InvalidTrigger(u64),
     #[error("timeline does not contain any players")]
     NoPlayers,
 }
@@ -109,6 +116,10 @@ struct PlayerState {
 pub struct TimelineAggregator {
     expected_game_id: Uuid,
     map: Option<String>,
+    mode_id: Option<String>,
+    scores: Option<BTreeMap<String, u32>>,
+    end_reason: Option<String>,
+    presence_tick: Option<u32>,
     start_timestamp_ms: Option<i64>,
     end_timestamp_ms: Option<i64>,
     winning_team: Option<String>,
@@ -128,6 +139,10 @@ impl TimelineAggregator {
         Self {
             expected_game_id,
             map: None,
+            mode_id: None,
+            scores: None,
+            end_reason: None,
+            presence_tick: None,
             start_timestamp_ms: None,
             end_timestamp_ms: None,
             winning_team: None,
@@ -173,7 +188,9 @@ impl TimelineAggregator {
                 timestamp_ms,
                 game_id,
                 map,
+                mode_id,
             } => {
+                self.mode_id = mode_id;
                 self.validate_game_id(game_id)?;
                 if self.start_timestamp_ms.is_some() {
                     return Err(AggregationError::DuplicateGameStarted);
@@ -185,13 +202,64 @@ impl TimelineAggregator {
                 timestamp_ms,
                 game_id,
                 winning_team,
+                scores,
+                reason,
             } => {
                 self.validate_game_id(game_id)?;
                 if self.end_timestamp_ms.is_some() {
                     return Err(AggregationError::DuplicateGameEnded);
                 }
                 self.end_timestamp_ms = Some(timestamp_ms);
+                if self.mode_id.as_deref() == Some("trigger") {
+                    let Some(scores) = scores else {
+                        return Err(AggregationError::InvalidTrigger(line));
+                    };
+                    if !scores.contains_key("blue")
+                        || !scores.contains_key("red")
+                        || scores.keys().any(|id| !is_trigger_side(id))
+                        || !matches!(reason.as_deref(), Some("limit" | "timeout" | "cancelled"))
+                    {
+                        return Err(AggregationError::InvalidTrigger(line));
+                    }
+                    let highest = scores.values().max();
+                    let mut leaders = scores.iter().filter(|(_, s)| Some(*s) == highest);
+                    let first = leaders.next().map(|(name, _)| name.as_str());
+                    let expected =
+                        if reason.as_deref() == Some("cancelled") || leaders.next().is_some() {
+                            None
+                        } else {
+                            first
+                        };
+                    if winning_team.as_deref() != expected
+                        || (reason.as_deref() == Some("limit") && expected.is_none())
+                    {
+                        return Err(AggregationError::InvalidTrigger(line));
+                    }
+                    self.end_reason = reason;
+                    self.scores = Some(scores);
+                }
                 self.winning_team = winning_team;
+            }
+            TimelineEvent::TriggerPresence { ticks, players, .. } => {
+                if self.mode_id.as_deref() != Some("trigger") || self.end_timestamp_ms.is_some() {
+                    return Err(AggregationError::InvalidTrigger(line));
+                }
+                // Absolute counters, emitted on disconnect, checkpoints, and finish.
+                if self.presence_tick.is_none_or(|last| ticks >= last) {
+                    self.presence_tick = Some(ticks);
+                    for (id, sides) in players {
+                        if let Some(player) = self.players.get_mut(&id) {
+                            player.stats.trigger_time_ms = Some(
+                                sides
+                                    .values()
+                                    .map(|s| i64::from(s.trigger_ticks) * 50)
+                                    .sum(),
+                            );
+                            player.stats.outer_zone_time_ms =
+                                Some(sides.values().map(|s| i64::from(s.outer_ticks) * 50).sum());
+                        }
+                    }
+                }
             }
             TimelineEvent::PlayerJoined {
                 timestamp_ms,
@@ -294,18 +362,20 @@ impl TimelineAggregator {
             );
         }
 
-        let completed = self.end_timestamp_ms.is_some();
+        let trigger = self.mode_id.as_deref() == Some("trigger");
+        let cancelled = self.end_reason.as_deref() == Some("cancelled");
+        let completed = self.end_timestamp_ms.is_some() && !cancelled;
         let winning_team = self.winning_team.clone();
         let mut players = self
             .players
             .into_iter()
-            .filter(|(_, player)| valid_team(player.current_team.as_deref()).is_some())
+            .filter(|(_, player)| valid_team(player.current_team.as_deref(), trigger).is_some())
             .map(|(player_id, mut player)| {
                 player.stats.matches_played = i64::from(completed);
                 if completed
                     && let (Some(winner), Some(team)) = (
                         winning_team.as_deref(),
-                        valid_team(player.current_team.as_deref()),
+                        valid_team(player.current_team.as_deref(), trigger),
                     )
                 {
                     if winner == team {
@@ -339,11 +409,20 @@ impl TimelineAggregator {
 
         Ok(MatchAggregate {
             game_id: self.expected_game_id,
+            mode_id: self.mode_id,
+            scores: self.scores,
+            end_reason: self.end_reason,
             map: self.map.unwrap_or_else(|| "unknown".to_string()),
             start_timestamp_ms: start,
             end_timestamp_ms: self.end_timestamp_ms,
             winning_team: self.winning_team,
-            status: if completed { "completed" } else { "incomplete" },
+            status: if cancelled {
+                "cancelled"
+            } else if completed {
+                "completed"
+            } else {
+                "incomplete"
+            },
             event_count: self.event_count,
             event_counts: self.event_counts,
             warnings: self.warnings,
@@ -658,14 +737,18 @@ impl TimelineAggregator {
     }
 
     fn team_relation(&self, left: Uuid, right: Uuid) -> Option<bool> {
-        let left = self
-            .players
-            .get(&left)
-            .and_then(|player| valid_team(player.current_team.as_deref()));
-        let right = self
-            .players
-            .get(&right)
-            .and_then(|player| valid_team(player.current_team.as_deref()));
+        let left = self.players.get(&left).and_then(|player| {
+            valid_team(
+                player.current_team.as_deref(),
+                self.mode_id.as_deref() == Some("trigger"),
+            )
+        });
+        let right = self.players.get(&right).and_then(|player| {
+            valid_team(
+                player.current_team.as_deref(),
+                self.mode_id.as_deref() == Some("trigger"),
+            )
+        });
         match (left, right) {
             (Some(left), Some(right)) => Some(left == right),
             _ => None,
@@ -704,7 +787,10 @@ fn close_presence(player: &mut PlayerState, end: i64, warnings: &mut Vec<String>
     }
 }
 
-fn valid_team(team: Option<&str>) -> Option<&str> {
+fn valid_team(team: Option<&str>, trigger: bool) -> Option<&str> {
+    if trigger {
+        return team.filter(|name| is_trigger_side(name));
+    }
     match team {
         Some("Attack" | "Defense") => team,
         _ => None,
