@@ -1,7 +1,7 @@
 import { request } from './http'
 
-const MINECRAFT_STATUS_URL = 'https://api.mcsrvstat.us/3/svo.svocraft.xyz'
-const MINECRAFT_SERVER_ADDRESS = 'svo.svocraft.xyz'
+const MINECRAFT_SERVER_ADDRESS = import.meta.env.VITE_MINECRAFT_SERVER_ADDRESS?.trim() || 'svo.svocraft.xyz'
+const MINECRAFT_STATUS_URL = `https://api.mcsrvstat.us/3/${MINECRAFT_SERVER_ADDRESS}`
 
 export interface RestrictionMetaResponse {
   key: string
