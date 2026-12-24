@@ -10,6 +10,7 @@ import {
 } from '../api/inventory'
 import { listDiscordGuildEvents, type DiscordGuildEventResponse } from '../api/discord'
 import { listPublicShopProducts, type ShopProductResponse } from '../api/shop'
+import { useStorefront } from '../shared/storefront'
 import FooterSection from './landing/sections/FooterSection'
 import './HomePage.css'
 import './OwnershipPage.css'
@@ -308,6 +309,7 @@ function ShopTickerCard({ item, isDuplicate }: { item: ShopProductView; isDuplic
 }
 
 export default function HomePage() {
+  const storefront = useStorefront()
   const [onlineState, setOnlineState] = useState<OnlineCardState>({ status: 'loading' })
   const [discordEventsState, setDiscordEventsState] = useState<DiscordEventsState>({ status: 'loading' })
   const [shopState, setShopState] = useState<ShopTickerState>({ status: 'loading' })
@@ -470,6 +472,24 @@ useEffect(() => {
 }, [productViews.length])
 
   useEffect(() => {
+    if (!storefront) return
+    let isMounted = true
+    Promise.all([
+      listPublicShopProducts('ru-RU'),
+      listAllEntitlementAssets(),
+    ])
+      .then(([products, assets]) => {
+        if (!isMounted) return
+        setShopState({ status: 'ready', products, assets })
+      })
+      .catch(() => {
+        if (!isMounted) return
+        setShopState({ status: 'error' })
+      })
+    return () => { isMounted = false }
+  }, [storefront])
+
+  useEffect(() => {
     let isMounted = true
 
     getMinecraftServerStatus()
@@ -485,19 +505,6 @@ useEffect(() => {
       .catch(() => {
         if (!isMounted) return
         setOnlineState({ status: 'error' })
-      })
-
-    Promise.all([
-      listPublicShopProducts('ru-RU'),
-      listAllEntitlementAssets(),
-    ])
-      .then(([products, assets]) => {
-        if (!isMounted) return
-        setShopState({ status: 'ready', products, assets })
-      })
-      .catch(() => {
-        if (!isMounted) return
-        setShopState({ status: 'error' })
       })
 
     const loadDiscordEvents = () => {
@@ -794,62 +801,64 @@ useEffect(() => {
         </PhotoProvider>
       </section>
 
-      <section id="shop" className="landing-section" aria-labelledby="landing-shop-title">
-        <div className="landing-section-head">
-          <span className="ui-section-title">Магазин</span>
-          <h2 id="landing-shop-title" className="landing-section-head__title">Покупайте косметику и поддерживайте сервер</h2>
-          <p className="landing-section-head__text">
-            В нашем магазине вы найдете эксклюзивные косметические предметы, которые не только украсят ваш игровой опыт, но и помогут поддержать развитие сервера.
-          </p>
-        </div>
-        <div className="landing-shop-grid">
-          {shopState.status === 'loading' && (
-            <div className="landing-shop-loading">
-              <span>Загрузка товаров магазина...</span>
-            </div>
-          )}
-          {shopState.status === 'error' && (
-            <div className="landing-shop-error">
-              <span>Не удалось загрузить товары магазина.</span>
-            </div>
-          )}
-          {shopState.status === 'ready' && productViews.length === 0 && (
-            <div className="landing-shop-empty">
-              <span>Ассортимент магазина скоро появится.</span>
-            </div>
-          )}
-          {shopState.status === 'ready' && productViews.length > 0 && (
-            <div className="landing-shop-ticker" aria-live="polite" aria-label="Популярные товары магазина">
-              <div ref={ref} className="landing-shop-ticker__track">
-                {productViews.map((item) => (
-                  <ShopTickerCard
-                    key={`original-${item.product.id}`}
-                    item={item}
-                  />
-                ))}
-
-                {productViews.map((item) => (
-                  <ShopTickerCard
-                    key={`duplicate-${item.product.id}`}
-                    item={item}
-                    isDuplicate
-                  />
-                ))}
+      {storefront && (
+        <section id="shop" className="landing-section" aria-labelledby="landing-shop-title">
+          <div className="landing-section-head">
+            <span className="ui-section-title">Магазин</span>
+            <h2 id="landing-shop-title" className="landing-section-head__title">Покупайте косметику и поддерживайте сервер</h2>
+            <p className="landing-section-head__text">
+              В нашем магазине вы найдете эксклюзивные косметические предметы, которые не только украсят ваш игровой опыт, но и помогут поддержать развитие сервера.
+            </p>
+          </div>
+          <div className="landing-shop-grid">
+            {shopState.status === 'loading' && (
+              <div className="landing-shop-loading">
+                <span>Загрузка товаров магазина...</span>
               </div>
-            </div>
-          )}
-        </div>
-        <div className="landing-ticker__actions">
-          <a
-            className="btn btn-secondary-accent"
-            href="/shop"
-            data-analytics-event="shop_view_all"
-            data-cta="shop-ticker-view-all"
-          >
-            Перейти в магазин
-          </a>
-        </div>
-      </section>
+            )}
+            {shopState.status === 'error' && (
+              <div className="landing-shop-error">
+                <span>Не удалось загрузить товары магазина.</span>
+              </div>
+            )}
+            {shopState.status === 'ready' && productViews.length === 0 && (
+              <div className="landing-shop-empty">
+                <span>Ассортимент магазина скоро появится.</span>
+              </div>
+            )}
+            {shopState.status === 'ready' && productViews.length > 0 && (
+              <div className="landing-shop-ticker" aria-live="polite" aria-label="Популярные товары магазина">
+                <div ref={ref} className="landing-shop-ticker__track">
+                  {productViews.map((item) => (
+                    <ShopTickerCard
+                      key={`original-${item.product.id}`}
+                      item={item}
+                    />
+                  ))}
+
+                  {productViews.map((item) => (
+                    <ShopTickerCard
+                      key={`duplicate-${item.product.id}`}
+                      item={item}
+                      isDuplicate
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+          <div className="landing-ticker__actions">
+            <a
+              className="btn btn-secondary-accent"
+              href="/shop"
+              data-analytics-event="shop_view_all"
+              data-cta="shop-ticker-view-all"
+            >
+              Перейти в магазин
+            </a>
+          </div>
+        </section>
+      )}
 
       <section id="community" className="landing-section" aria-labelledby="landing-community-title">
         <div className="landing-section-head">

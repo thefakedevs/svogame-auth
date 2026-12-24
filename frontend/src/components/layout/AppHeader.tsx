@@ -4,6 +4,7 @@ import { toDisplayError } from '../../api/http'
 import { getMyDefaultWalletBalance, type WalletBalanceResponse } from '../../api/inventory'
 import { buildAuthUrl } from '../../routes/auth'
 import { paths } from '../../routes/paths'
+import { useStorefront } from '../../shared/storefront'
 import { navigateTo } from '../../shared/navigation/history'
 import { clearAuthSession, getAuthToken } from '../../shared/session/auth-session'
 import { validateTokenFormat } from '../../shared/session/token'
@@ -20,6 +21,7 @@ function formatBalance(balance?: WalletBalanceResponse | null) {
 }
 
 export default function AppHeader({ pageTitle }: Props) {
+  const storefront = useStorefront()
   const authHydrated = useAuthStore((store) => store.hydrated)
   const authUser = useAuthStore((store) => store.user)
   const [isMenuOpen, setIsMenuOpen] = useState(false)
@@ -184,7 +186,7 @@ export default function AppHeader({ pageTitle }: Props) {
         <div className="app-header__menu-section">
           <a href={paths.profile}>Профиль</a>
           <a href={paths.leaderboard}>Лидерборд</a>
-          <a href={paths.shop}>Магазин</a>
+          {storefront && <a href={paths.shop}>Магазин</a>}
           <a href={paths.inventory}>Инвентарь</a>
           <a href={paths.wallet}>Кошелек</a>
           <a href={`${paths.profile}?tab=squads`}>Сквад</a>

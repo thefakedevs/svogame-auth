@@ -236,6 +236,13 @@ pub struct YooKassaWebhookObjectRequest {
     pub status: Option<String>,
 }
 
+fn require_storefront(config: &crate::app::config::ShopConfig) -> HttpResult<()> {
+    if !config.storefront_enabled {
+        return Err(HttpError::not_found("Shop is unavailable"));
+    }
+    Ok(())
+}
+
 #[utoipa::path(
     get,
     path = "/api/shop/products",
@@ -250,6 +257,7 @@ pub async fn list_public_products(
     Query(query): Query<ShopQuery>,
 ) -> HttpResult<Json<Value>> {
     let state = state.read().await;
+    require_storefront(&state.config.shop)?;
     let items = shop::list_products(
         &state.db,
         ShopCatalogQuery {
@@ -283,6 +291,7 @@ pub async fn get_public_product(
     Query(query): Query<ShopQuery>,
 ) -> HttpResult<Json<Value>> {
     let state = state.read().await;
+    require_storefront(&state.config.shop)?;
     let item = shop::get_product_by_key(&state.db, &product_key, query.locale, false)
         .await
         .map_err(map_shop_error)?
@@ -444,6 +453,7 @@ pub async fn create_my_order(
     Json(body): Json<CreateShopOrderInput>,
 ) -> HttpResult<Json<Value>> {
     let state = state.read().await;
+    require_storefront(&state.config.shop)?;
     let user = get_user_from_headers(&headers, &state).await?;
     let item = shop::create_order(
         &state.db,

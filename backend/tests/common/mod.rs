@@ -42,6 +42,7 @@ pub struct IssuedUser {
 impl TestApp {
     pub async fn spawn() -> Self {
         Self::spawn_with_shop_config(ShopConfig {
+            storefront_enabled: true,
             payment_provider: ShopPaymentProviderKind::Mock,
             yookassa: None,
             pending_payment_ttl_seconds: 900,
@@ -54,6 +55,7 @@ impl TestApp {
         shop_payment_provider: ShopPaymentProviderKind,
     ) -> Self {
         Self::spawn_with_shop_config(ShopConfig {
+            storefront_enabled: true,
             payment_provider: shop_payment_provider,
             yookassa: None,
             pending_payment_ttl_seconds: 900,
@@ -64,6 +66,7 @@ impl TestApp {
 
     pub async fn spawn_with_yookassa(api_base_url: String, return_url: String) -> Self {
         Self::spawn_with_shop_config(ShopConfig {
+            storefront_enabled: true,
             payment_provider: ShopPaymentProviderKind::YooKassa,
             yookassa: Some(YooKassaConfig {
                 shop_id: "test-shop".to_string(),

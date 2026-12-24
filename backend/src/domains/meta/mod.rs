@@ -9,5 +9,6 @@ pub fn router() -> Router<crate::app::state::SharedAppState> {
             "/api/meta/restrictions",
             get(handlers::get_restrictions_meta),
         )
+        .route("/api/meta/shop", get(handlers::get_shop_config))
         .route("/api/meta/squads/config", get(handlers::get_squads_config))
 }

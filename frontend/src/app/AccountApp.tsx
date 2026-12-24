@@ -6,6 +6,7 @@ import { buildAnalyticsPath, trackPageView } from '../services/analytics'
 import { applySeoMeta } from '../services/seo'
 import { replaceUrl, usePathname, useSearch } from '../shared/navigation/history'
 import { normalizePathname, pageTitleForPath } from '../shared/navigation/routes'
+import { StorefrontContext, useStorefrontAvailability } from '../shared/storefront'
 
 const AdminPage = lazy(() => import('../components/admin/AdminPage'))
 const ProfilePage = lazy(() => import('../components/profile/ProfilePage'))
@@ -310,10 +311,17 @@ function adminRouteForPath(
 }
 
 export default function AccountApp() {
-  const pathname = normalizePathname(usePathname() || paths.home)
+  const storefront = useStorefrontAvailability()
+  const requestedPath = normalizePathname(usePathname() || paths.home)
+  const hiddenShop = requestedPath === paths.shop && !storefront
+  const pathname = hiddenShop ? paths.home : requestedPath
   const search = useSearch()
   const adminRoute = adminRouteForPath(pathname)
   const referralRedirectUrl = authReferralRedirectUrl(pathname, search)
+
+  useEffect(() => {
+    if (hiddenShop && storefront === false) replaceUrl(paths.home)
+  }, [hiddenShop, storefront])
 
   useEffect(() => {
     if (!referralRedirectUrl) return
@@ -329,8 +337,9 @@ export default function AccountApp() {
   }, [pathname])
 
   useEffect(() => {
+    if (hiddenShop) return
     trackPageView(buildAnalyticsPath(pathname, search), pageTitleForPath(pathname))
-  }, [pathname, search])
+  }, [hiddenShop, pathname, search])
 
   let page = referralRedirectUrl ? null : <NotFoundShell />
 
@@ -402,7 +411,9 @@ export default function AccountApp() {
           },
         }}
       />
-      <RouteSuspense>{page}</RouteSuspense>
+      <StorefrontContext.Provider value={storefront === true}>
+        <RouteSuspense>{hiddenShop ? <RoutePending /> : page}</RouteSuspense>
+      </StorefrontContext.Provider>
     </>
   )
 }

@@ -104,6 +104,8 @@ pub struct MetricsConfig {
 
 #[derive(Debug, Clone)]
 pub struct ShopConfig {
+    /// Public catalog and new checkouts only. Prior orders, webhooks and receipts must stay online.
+    pub storefront_enabled: bool,
     pub payment_provider: ShopPaymentProviderKind,
     pub yookassa: Option<YooKassaConfig>,
     pub pending_payment_ttl_seconds: i64,
@@ -441,6 +443,10 @@ impl S3Config {
 
 impl ShopConfig {
     fn from_env() -> Result<Self> {
+        let storefront_enabled = std::env::var("SHOP_STOREFRONT_ENABLED")
+            .unwrap_or_else(|_| "false".to_string())
+            .parse::<bool>()
+            .context("SHOP_STOREFRONT_ENABLED must be true or false")?;
         let payment_provider = ShopPaymentProviderKind::from_env()?;
         let yookassa = if payment_provider == ShopPaymentProviderKind::YooKassa {
             Some(YooKassaConfig::from_env()?)
@@ -464,6 +470,7 @@ impl ShopConfig {
         }
 
         Ok(Self {
+            storefront_enabled,
             payment_provider,
             yookassa,
             pending_payment_ttl_seconds,

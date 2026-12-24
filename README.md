@@ -290,12 +290,20 @@ docker network create svo-server-local
 | **Discord** | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_REDIRECT_URI`, `DISCORD_BOT_TOKEN`, `DISCORD_PROXY` |
 | **БД / хранилище** | `DATABASE_URL`, `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE` |
 | **Безопасность** | `JWT_SECRET`, `POW_COMPLEXITY` |
-| **Магазин** | `SHOP_PAYMENT_PROVIDER` (`mock`/`yookassa`/`disabled`), `YOOKASSA_*`, `SHOP_RECEIPTS_ENABLED`, `MYTAX_*` |
+| **Магазин** | `SHOP_STOREFRONT_ENABLED`, `SHOP_PAYMENT_PROVIDER` (`mock`/`yookassa`/`disabled`), `YOOKASSA_*`, `SHOP_RECEIPTS_ENABLED`, `MYTAX_*` |
 | **Метрики** | `METRICS_INGEST_SECRET`, `METRICS_DISCORD_CHANNEL_ID`, `METRICS_PUBLIC_BASE_URL` |
 | **Почта** | `EMAIL_DELIVERY_ENABLED`, `XYECOC_*` |
 | **Аналитика (frontend)** | `VITE_UMAMI_*` |
 
-Многие интеграции по умолчанию выключены и активируются только при заполнении соответствующих переменных (магазин → `disabled` в release, почта/чеки → `false`, метрики → `503` без секрета).
+Многие интеграции по умолчанию выключены и активируются только при заполнении соответствующих переменных (платежи → `disabled` в release, почта/чеки → `false`, метрики → `503` без секрета).
+
+### Витрина сайта
+
+При `SHOP_STOREFRONT_ENABLED=false` (по умолчанию) сервер закрывает публичный каталог, карточки товаров и создание заказов. Фронтенд проверяет `GET /api/meta/shop`, скрывает ссылки и переводит посетителя с `/shop` на главную. Если проверка не удалась, покупки остаются скрытыми. Сохраняются кошелёк, история заказов, обработка уже начатых платежей, чеки и административное управление. На игровой SvoShop за Ƶ этот флаг не влияет.
+
+Чтобы вернуть витрину, проверить актуальность ассортимента и конфигурацию провайдера, выставить `SHOP_STOREFRONT_ENABLED=true`, пересоздать контейнер API с обновлённым окружением и проверить ответ `/api/meta/shop`. Обновить страницу клиента. Изменение флага не возобновляет выдачу старых китов или приостановленных кейсов.
+
+Переход 1.21.1 зафиксирован в [разовом скрипте](ops/retire_svo_kits_1211.sql). Скрипт проверяет конкретный исходный состав остатков, сохраняет историю операций и по умолчанию откатывает транзакцию. На действующем стенде переход уже выполнен. Скрипт не входит в миграции при запуске.
 
 ---
 

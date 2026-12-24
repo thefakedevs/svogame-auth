@@ -1,12 +1,31 @@
 use axum::Json;
+use axum::extract::State;
 use serde::Serialize;
 use utoipa::ToSchema;
 
+use crate::app::state::AppStateExtractor;
 use crate::services::restrictions::RestrictionKind;
 use crate::services::squads::{
     SQUAD_IMAGE_MAX_BYTES, SQUAD_IMAGE_MAX_HEIGHT, SQUAD_IMAGE_MAX_WIDTH, SQUAD_INVITE_TTL_HOURS,
     SQUAD_MAX_MEMBERS, SQUAD_NAME_MAX_CHARS, SQUAD_NAME_MIN_CHARS, SQUAD_NAME_REGEX,
 };
+
+#[derive(Serialize, ToSchema)]
+pub struct ShopConfigResponse {
+    pub enabled: bool,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/meta/shop",
+    responses((status = 200, description = "Public web storefront availability", body = ShopConfigResponse)),
+    tag = "meta"
+)]
+pub async fn get_shop_config(State(state): AppStateExtractor) -> Json<ShopConfigResponse> {
+    Json(ShopConfigResponse {
+        enabled: state.read().await.config.shop.storefront_enabled,
+    })
+}
 
 #[derive(Serialize, ToSchema)]
 pub struct RestrictionMetaResponse {

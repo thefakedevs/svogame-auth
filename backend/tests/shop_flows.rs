@@ -14,8 +14,48 @@ use tokio::sync::RwLock;
 
 #[tokio::test]
 #[serial]
+async fn closed_storefront_has_no_checkout_but_keeps_history_and_admin() {
+    let app = TestApp::spawn_with_shop_config(ShopConfig {
+        storefront_enabled: false,
+        payment_provider: ShopPaymentProviderKind::Mock,
+        yookassa: None,
+        pending_payment_ttl_seconds: 900,
+        reconciliation_interval_seconds: 30,
+    })
+    .await;
+    let admin = app.issue_user_token("ClosedShopAdmin", true, &[]).await;
+    let user = app.issue_user_token("ClosedShopUser", false, &[]).await;
+    assert_eq!(
+        app.get_json_value_without_auth("/api/meta/shop").await,
+        serde_json::json!({"enabled": false})
+    );
+    for path in ["/api/shop/products?locale=ru-RU", "/api/shop/products/old"] {
+        assert_eq!(app.get_without_auth(path).await.status(), StatusCode::NOT_FOUND);
+    }
+    let attempted = app
+        .post_json(
+            "/api/user/me/shop/orders",
+            &user.access_token,
+            serde_json::json!({"product_key":"old", "quantity": 1}),
+        )
+        .await;
+    assert_eq!(attempted.status(), StatusCode::NOT_FOUND);
+    assert!(attempted.text().await.unwrap().contains("Shop is unavailable"));
+    let history = app.get_json("/api/user/me/shop/orders", &user.access_token).await;
+    assert_eq!(history.status(), StatusCode::OK);
+    assert_eq!(history.json::<serde_json::Value>().await.unwrap(), serde_json::json!([]));
+    let products = app.get_json("/api/admin/shop/products", &admin.access_token).await;
+    assert_eq!(products.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+#[serial]
 async fn public_shop_catalog_returns_localized_product_fields() {
     let app = TestApp::spawn().await;
+    assert_eq!(
+        app.get_json_value_without_auth("/api/meta/shop").await,
+        serde_json::json!({"enabled": true})
+    );
     let admin = app.issue_user_token("ShopAdminRu", true, &[]).await;
 
     app.create_asset(
@@ -1593,6 +1633,7 @@ async fn yookassa_webhook_acknowledges_unknown_payment_ids_idempotently() {
 #[serial]
 async fn mock_orders_expire_and_cannot_be_completed_after_ttl() {
     let app = TestApp::spawn_with_shop_config(ShopConfig {
+        storefront_enabled: true,
         payment_provider: ShopPaymentProviderKind::Mock,
         yookassa: None,
         pending_payment_ttl_seconds: 1,
@@ -1725,6 +1766,7 @@ async fn yookassa_get_order_reconciles_success_without_webhook() {
 async fn yookassa_pending_orders_expire_when_payment_never_completes() {
     let fake_yookassa = FakeYooKassaServer::spawn().await;
     let app = TestApp::spawn_with_shop_config(ShopConfig {
+        storefront_enabled: true,
         payment_provider: ShopPaymentProviderKind::YooKassa,
         yookassa: Some(auth::app::config::YooKassaConfig {
             shop_id: "test-shop".to_string(),

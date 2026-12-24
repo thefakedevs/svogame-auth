@@ -12,6 +12,7 @@ import LoadingState from '../components/LoadingState'
 import PaymentImageConfetti from '../components/PaymentImageConfetti'
 import { currentAppPath, redirectToAuth } from '../routes/auth'
 import { paths } from '../routes/paths'
+import { useStorefront } from '../shared/storefront'
 import { useQueryParams } from '../shared/navigation/query'
 import { getAuthToken } from '../shared/session/auth-session'
 import './OwnershipPage.css'
@@ -192,15 +193,17 @@ function ReceiptPanel({ state }: { state: ReceiptState }) {
 }
 
 function CallbackActions() {
+  const storefront = useStorefront()
   return (
     <div className="shop-callback-actions">
-      <a className="btn primary" href={paths.shop}>Продолжить покупки</a>
+      {storefront && <a className="btn primary" href={paths.shop}>Продолжить покупки</a>}
       <a className="btn" href={paths.inventory}>Перейти в инвентарь</a>
     </div>
   )
 }
 
 export default function ShopCheckoutReturnPage() {
+  const storefront = useStorefront()
   const query = useQueryParams()
   const orderId = useMemo(() => query.get('orderId')?.trim() ?? '', [query])
   const [state, setState] = useState<CallbackState>({ status: 'polling', order: null })
@@ -386,7 +389,12 @@ export default function ShopCheckoutReturnPage() {
   if (!orderId) {
     return (
       <main className="page ownership-page shop-page">
-        <ErrorState title="Заказ не найден" message="В ссылке возврата нет orderId." primaryActionLabel="В магазин" onPrimaryAction={() => window.location.assign(paths.shop)} />
+        <ErrorState
+          title="Заказ не найден"
+          message="В ссылке возврата нет orderId."
+          primaryActionLabel={storefront ? 'В магазин' : 'В инвентарь'}
+          onPrimaryAction={() => window.location.assign(storefront ? paths.shop : paths.inventory)}
+        />
       </main>
     )
   }
