@@ -207,7 +207,12 @@ export default function AppHeader({ pageTitle }: Props) {
   return (
     <header className="app-header">
       <div className="app-header__left">
-        <a href={paths.home} className="app-header__brand">SvoCraft</a>
+        <a href={paths.home} className="app-header__brand">
+          <picture>
+            {pageTitle && <source media="(max-width: 720px)" srcSet="/icons/svocraft-symbol.svg" />}
+            <img src="/icons/svocraft.svg" width="161" height="23" alt="SvoCraft" />
+          </picture>
+        </a>
       </div>
       <div className="app-header__center" aria-live="polite">
         {pageTitle ? <span className="app-header__title">{pageTitle}</span> : null}

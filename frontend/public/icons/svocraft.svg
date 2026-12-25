@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="672" height="96" viewBox="0 0 672 96" role="img" aria-label="SvoCraft">
+<title>SvoCraft</title>
+<g id="letter-S">
+<path id="S-outline" fill="#ECEFE9" fill-rule="evenodd" d="M48 0H16L0 16V44L16 60H72V72H16L0 96H80L96 80V52L80 36H24V24H48Z"/>
+<g id="ally" transform="translate(56 0)">
+<path id="wing-left" fill="#ECEFE9" fill-rule="evenodd" d="M0 0H20L4 24H0Z"/>
+<path id="slash" fill="#F7A41D" fill-rule="evenodd" d="M24 0H32L16 24H8Z"/>
+<path id="wing-right" fill="#ECEFE9" fill-rule="evenodd" d="M36 0H40V24H20Z"/>
+</g>
+</g>
+<g id="letter-V" transform="translate(104 0)">
+<path id="V-outline" fill="#ECEFE9" fill-rule="evenodd" d="M0 0H24L40 64L56 0H80L56 96H24Z"/>
+</g>
+<g id="letter-O" transform="translate(188 0)">
+<path id="O-outline" fill="#ECEFE9" fill-rule="evenodd" d="M16 0H60L76 16V80L60 96H16L0 80V16Z M24 24V72H52V24Z"/>
+</g>
+<g id="letter-C" transform="translate(274 0)">
+<path id="C-outline" fill="#ECEFE9" fill-rule="evenodd" d="M16 0H68V24H24V72H68V96H16L0 80V16Z"/>
+</g>
+<g id="letter-R" transform="translate(352 0)">
+<path id="R-outline" fill="#ECEFE9" fill-rule="evenodd" d="M0 0H56L72 16V50L56 66L76 96H48L28 66H24V96H0Z M24 24V42H48V24Z"/>
+</g>
+<g id="letter-A" transform="translate(434 0)">
+<path id="A-outline" fill="#ECEFE9" fill-rule="evenodd" d="M0 96L24 0H60L84 96H60L56 80H28L24 96Z M42 24L34 56H50Z"/>
+</g>
+<g id="letter-F" transform="translate(524 0)">
+<path id="F-outline" fill="#ECEFE9" fill-rule="evenodd" d="M0 0H68V24H24V36H60V60H24V96H0Z"/>
+</g>
+<g id="letter-T" transform="translate(600 0)">
+<path id="T-outline" fill="#ECEFE9" fill-rule="evenodd" d="M0 0H72V24H48V96H24V24H0Z"/>
+</g>
+</svg>

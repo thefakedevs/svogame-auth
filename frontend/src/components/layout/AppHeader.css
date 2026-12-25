@@ -38,20 +38,22 @@
 .app-header__brand {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  font-weight: 800;
-  font-size: 0.8rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  max-width: 100%;
+  min-height: 42px;
   color: #f7a41d;
   text-decoration: none;
 }
 
-.app-header__brand::before {
-  content: '';
-  width: 4px;
-  height: 20px;
-  background: #f7a41d;
+.app-header__brand picture {
+  display: block;
+  width: clamp(126px, 12vw, 161px);
+  max-width: 100%;
+}
+
+.app-header__brand img {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 
 .app-header__title {
@@ -274,7 +276,7 @@
 
 @media (max-width: 720px) {
   .app-header {
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
     gap: 0.75rem;
     width: 100%;
@@ -312,28 +314,24 @@
     min-height: 42px;
   }
 
-  .app-header__brand {
-    min-height: 42px;
-    max-width: 100%;
-    line-height: 1;
-    font-size: 0.76rem;
-    letter-spacing: 0.1em;
+  .app-header__brand picture {
+    width: 112px;
   }
 
-  .app-header__brand::before {
-    height: 18px;
-    align-self: center;
+  .app-header__brand picture:has(source) {
+    width: 28px;
   }
 
   .app-header__title {
     display: block;
     max-width: 100%;
     font-size: 0.68rem;
-    line-height: 1;
+    line-height: 1.25;
     letter-spacing: 0.12em;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
     margin-inline: auto;
-    white-space: nowrap;
+    white-space: normal;
+    text-wrap: balance;
   }
 
   .app-header__account-trigger {
@@ -449,6 +447,15 @@
 }
 
 @media (max-width: 420px) {
+  .app-header {
+    gap: 0.5rem;
+    padding-inline: 12px;
+  }
+
+  .app-header__title {
+    letter-spacing: 0.06em;
+  }
+
   .app-header__account-trigger {
     gap: 0.45rem;
     max-width: none;
