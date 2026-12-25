@@ -1,5 +1,5 @@
 import type { PlayerStatsResponse } from '../../api/metrics'
-import { objectiveTime } from '../metrics/matchDisplay'
+import { destroyedDrones, destroyedVehicles, objectiveTime } from '../metrics/matchDisplay'
 
 const numberFormatter = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 })
 
@@ -11,6 +11,7 @@ export default function ProfileMatchSummary({ stats }: { stats: PlayerStatsRespo
     ['Смерти', stats.deaths],
     ['K/D', stats.kd],
     ['Урон', numberFormatter.format(stats.damageDealt)],
+    ['Техника / дроны', `${destroyedVehicles(stats)} / ${destroyedDrones(stats)}`],
   ]
 
   if (stats.triggerTimeMs != null) {

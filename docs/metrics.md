@@ -120,8 +120,9 @@ Leaderboard параметры: `metric`, `period`/`from`/`to`, `limit` (1..100,
 - Обычный kill: non-null, не self killer и разные известные команды (либо команда одной стороны неизвестна). Teamkill не входит в kills.
 - `killerId == victimId` — suicide. `killerId == null` — одновременно suicide и `environment_death`; environment является явно названным подмножеством suicides, поэтому API не следует складывать их как независимые смерти.
 - Assist выдаётся только при обычном kill: кандидат не killer/victim и его накопленный damage по victim составляет `>= 30%` всего damage context после предыдущей смерти. Context очищается после смерти и при team change victim.
-- Vehicle damage/final hits дедуплицируются по `vehicleEntityId`; breakdown сохраняет type/weapon. Friendly vehicle damage определяется по attacker/owner teams.
-- `vehicle_destroyed` дедуплицируется по `vehicleEntityId` на матч. `EMPTY`, null attacker и vehicle teamkill не увеличивают `vehicle_destructions`. Owner всё равно получает `vehicles_lost` для обычного non-EMPTY события.
+- Урон по технике учитывается по каждому попаданию. Последний удар учитывается один раз по `vehicleEntityId`. При попадании по своей машине владелец получает входящий урон, но собственный выстрел не добавляется к атакующей статистике.
+- `vehicle_destroyed` засчитывается один раз по `vehicleEntityId` за матч. События без атакующего, уничтожение собственной или союзной техники и тип `EMPTY` не увеличивают `vehicle_destructions`. Для всех типов кроме `EMPTY` владелец получает `vehicles_lost`.
+- Общий счётчик API `vehicleDestructions` включает сбитые дроны из `vehicleKillsByType.DRONE`. В профиле и деталях матча дроны показаны отдельно и вычтены из колонки техники. Награду за фраг даёт только смерть бойца по правилам матча.
 - K/D = `kills / max(deaths, 1)`, KDA = `(kills + assists) / max(deaths, 1)`. DPM при нулевом времени равен 0. Win rate при нуле матчей равен 0. Производные коэффициенты округляются до 3 знаков, win rate до 2; damage и breakdowns API — до 3.
 - Incomplete матч сохраняется для диагностики, но его stats, wins/losses и время открытых интервалов не попадают в period/lifetime leaderboard.
 

@@ -367,6 +367,69 @@ async fn trigger_result_and_zone_times_survive_ingestion_and_repeated_upload() {
 }
 
 #[tokio::test]
+async fn vehicle_losses_and_drone_kills_are_separate_from_player_kills() {
+    let app = TestApp::spawn().await;
+    let start = 1_700_000_000_000_i64;
+    let destroyed = |id: &str, kind: &str, owner: &str, tick: i64| {
+        serde_json::json!({
+            "type":"vehicle_destroyed", "timestampMs":start + tick,
+            "vehicleId":"probe:vehicle", "vehicleEntityId":id, "vehicleType":kind,
+            "vehicleMaxHealth":20.0, "attackerId":A, "vehicleOwnerId":owner,
+            "finalDamage":20.0, "source":{"type":"projectile_hit"},
+            "isTeamKill":owner == C
+        })
+        .to_string()
+    };
+    let timeline = [
+        game_started(GAME, start),
+        join(A, "Alpha", "Attack", start + 1),
+        join(B, "Bravo", "Defense", start + 2),
+        join(C, "Charlie", "Attack", start + 3),
+        destroyed("aircraft", "HELICOPTER", B, 10),
+        destroyed("drone", "DRONE", B, 11),
+        destroyed("drone", "DRONE", B, 12),
+        destroyed("friendly", "DRONE", C, 13),
+        destroyed("own", "DRONE", A, 14),
+        serde_json::json!({
+            "type":"player_death","timestampMs":start + 20,"victimId":B,"killerId":A,
+            "totalDamage":20.0,"source":{"type":"superbwarfare:air_crash"}
+        })
+        .to_string(),
+        serde_json::json!({
+            "type":"game_ended","timestampMs":start + 60000,"gameId":GAME,"winningTeam":"Attack"
+        })
+        .to_string(),
+    ]
+    .join("\n");
+    for status in [StatusCode::CREATED, StatusCode::OK] {
+        let response = upload_raw(&app, GAME, &timeline, SECRET).await;
+        assert_eq!(
+            response.status(),
+            status,
+            "{}",
+            response.text().await.unwrap()
+        );
+    }
+    for endpoint in [
+        format!("/api/metrics/matches/{GAME}/players/{A}"),
+        format!("/api/metrics/players/{A}/stats"),
+    ] {
+        let stats = app
+            .get_without_auth(&endpoint)
+            .await
+            .json::<Value>()
+            .await
+            .unwrap();
+        assert_eq!(stats["kills"], 1);
+        assert_eq!(stats["vehicleDestructions"], 2);
+        assert_eq!(stats["vehicleKillsByType"]["DRONE"], 1);
+        assert_eq!(stats["vehicleKillsByType"]["HELICOPTER"], 1);
+        assert_eq!(stats["vehicleTeamkills"], 1);
+        assert_eq!(stats["vehiclesLost"], 1);
+    }
+}
+
+#[tokio::test]
 async fn existing_ctf_data_survives_trigger_upgrade_and_repeated_startup() {
     use auth::services::metrics_migration::CreateMetricsTables;
     use sea_orm::{ConnectionTrait, DbBackend};
@@ -468,6 +531,80 @@ async fn replay_neoforge_trigger_capture() {
         .unwrap();
     assert_eq!(read["triggerTimeMs"], ms("triggerTicks"));
     assert_eq!(read["outerZoneTimeMs"], ms("outerTicks"));
+}
+
+#[tokio::test]
+#[ignore = "requires a local MetricsProbe combat match capture"]
+async fn replay_neoforge_combat_capture() {
+    let data = std::fs::read_to_string(std::env::var("SVO_COMBAT_NDJSON").unwrap()).unwrap();
+    let events: Vec<Value> = data
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let id = events.first().unwrap()["gameId"].as_str().unwrap();
+    let player = events
+        .iter()
+        .find(|e| e["nickname"] == "PilotBlue")
+        .unwrap()["playerId"]
+        .as_str()
+        .unwrap();
+    let count = |kind: &str, field: &str| {
+        events
+            .iter()
+            .filter(|e| e["type"] == kind && e[field] == player)
+            .count()
+    };
+    let frags = count("player_death", "killerId");
+    let vehicles: Vec<_> = events
+        .iter()
+        .filter(|e| {
+            e["type"] == "vehicle_destroyed" && e["attackerId"] == player && e["isTeamKill"] != true
+        })
+        .collect();
+    let drones = vehicles
+        .iter()
+        .filter(|e| e["vehicleType"] == "DRONE")
+        .count();
+    assert!(frags >= 2 && drones >= 6 && vehicles.len() >= drones + 2);
+    let app = TestApp::spawn().await;
+    for status in [StatusCode::CREATED, StatusCode::OK] {
+        let response = upload_raw(&app, id, &data, SECRET).await;
+        assert_eq!(
+            response.status(),
+            status,
+            "{}",
+            response.text().await.unwrap()
+        );
+    }
+    let read = async |url: String| {
+        let response = app.get_without_auth(&url).await;
+        assert_eq!(response.status(), StatusCode::OK, "{url}");
+        response.json::<Value>().await.expect("metrics JSON")
+    };
+    let details = read(format!("/api/metrics/matches/{id}")).await;
+    let stats = read(format!("/api/metrics/players/{player}/stats")).await;
+    let history = read(format!("/api/metrics/players/{player}/matches")).await;
+    let board =
+        read("/api/metrics/leaderboard?metric=vehicle_destructions&period=all".to_owned()).await;
+    let combatant = details["players"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["playerId"] == player)
+        .unwrap();
+    for values in [combatant, &stats] {
+        assert_eq!(values["kills"], frags);
+        assert_eq!(values["vehicleDestructions"], vehicles.len());
+        assert_eq!(values["vehicleKillsByType"]["DRONE"], drones);
+    }
+    assert_eq!(history["matches"][0]["gameId"], id);
+    assert_eq!(board["entries"][0]["vehicleDestructions"], vehicles.len());
+    println!(
+        "METRICS_CAPTURE {}",
+        serde_json::json!({
+            "match":details, "stats":stats, "history":history, "board":board
+        })
+    );
 }
 
 fn complete_timeline(game_id: &str) -> String {

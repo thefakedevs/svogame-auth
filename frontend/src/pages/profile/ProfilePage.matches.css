@@ -40,6 +40,12 @@
   text-transform: uppercase;
 }
 
+@media (min-width: 721px) {
+  .profile-match-summary > div:last-child:nth-child(3n + 1) {
+    grid-column: 1 / -1;
+  }
+}
+
 .profile-match-summary strong {
   color: var(--ui-text);
   font-size: 1.65rem;
@@ -346,6 +352,10 @@
 @media (max-width: 720px) {
   .profile-match-summary {
     grid-template-columns: repeat(2, 1fr);
+  }
+
+  .profile-match-summary > div:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
 
   .profile-match-row {

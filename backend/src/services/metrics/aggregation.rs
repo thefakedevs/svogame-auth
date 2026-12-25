@@ -619,10 +619,11 @@ impl TimelineAggregator {
         let Some(attacker_id) = attacker_id else {
             return;
         };
+        if owner_id == Some(attacker_id) {
+            return; // Own vehicle damage is taken, never an offensive hit.
+        }
         self.ensure_player(attacker_id, line);
-        let friendly = owner_id
-            .filter(|owner_id| *owner_id != attacker_id)
-            .is_some_and(|owner_id| self.same_team(attacker_id, owner_id));
+        let friendly = owner_id.is_some_and(|owner_id| self.same_team(attacker_id, owner_id));
         if let Some(attacker) = self.players.get_mut(&attacker_id) {
             attacker.stats.vehicle_damage_dealt += damage;
             if friendly {
@@ -677,10 +678,12 @@ impl TimelineAggregator {
         let Some(attacker_id) = attacker_id else {
             return;
         };
+        if owner_id == Some(attacker_id) {
+            return; // Losing one's own drone or vehicle must not add a destruction.
+        }
         self.ensure_player(attacker_id, line);
-        let inferred_teamkill = owner_id
-            .filter(|owner_id| *owner_id != attacker_id)
-            .and_then(|owner_id| self.team_relation(attacker_id, owner_id));
+        let inferred_teamkill =
+            owner_id.and_then(|owner_id| self.team_relation(attacker_id, owner_id));
         if let Some(inferred_teamkill) = inferred_teamkill
             && inferred_teamkill != reported_teamkill
         {

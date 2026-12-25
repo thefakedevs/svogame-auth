@@ -1,4 +1,4 @@
-import type { MatchListItem } from '../../api/metrics'
+import type { MatchListItem, PlayerStats } from '../../api/metrics'
 
 const teams = new Map([
   ['attack', { label: 'Атака', css: 'is-attack', order: 0 }],
@@ -12,6 +12,15 @@ export const teamLabel = (id: string | null) => id ? teams.get(id.toLowerCase())
 export const teamOrder = (id: string) => teams.get(id.toLowerCase())?.order ?? 3
 export const teamClass = (id: string) => teams.get(id.toLowerCase())?.css ?? ''
 export const matchLabel = (match: MatchListItem) => match.modeId === 'trigger' ? `Trigger · ${match.map}` : match.map
+
+// The API's vehicleDestructions is inclusive. Older matches can lack the DRONE breakdown.
+export function destroyedDrones(stats: PlayerStats) {
+  return Math.min(stats.vehicleDestructions, stats.vehicleKillsByType?.DRONE ?? 0)
+}
+
+export function destroyedVehicles(stats: PlayerStats) {
+  return stats.vehicleDestructions - destroyedDrones(stats)
+}
 
 export function matchOutcome(match: MatchListItem) {
   if (match.teamWon === true) return { label: 'Победа', className: 'is-won' }

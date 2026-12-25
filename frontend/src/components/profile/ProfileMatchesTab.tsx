@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { getMatch, getPlayerMatches, type MatchResponse, type PlayerMatchesResponse } from '../../api/metrics'
 import { ApiError, toDisplayError } from '../../api/http'
 import PlayerHead from '../metrics/PlayerHead'
-import { teamLabel, teamClass, teamOrder, matchLabel, matchOutcome, objectiveTime } from '../metrics/matchDisplay'
+import { teamLabel, teamClass, teamOrder, matchLabel, matchOutcome, objectiveTime, destroyedDrones, destroyedVehicles } from '../metrics/matchDisplay'
 import AppPortal from '../../shared/ui/portal/AppPortal'
 import ProfileSkeleton from './ProfileSkeleton'
 
@@ -61,12 +61,15 @@ function TeamPlayers({
       </header>
       <div className="profile-match-players-wrap">
         <table className="profile-match-players">
-          <thead><tr><th>Никнейм</th><th>K / D / A</th><th>Урон</th><th>Техника</th><th>K/D</th>{score != null && <><th>В триггере</th><th title="Время в горячей зоне вне триггера">Горячая зона</th></>}</tr></thead>
+          <thead><tr><th>Никнейм</th><th>K / D / A</th><th>Урон</th><th title="Уничтоженная техника без дронов">Техника</th><th title="Сбитые дроны">Дроны</th><th>K/D</th>{score != null && <><th>В триггере</th><th title="Время в горячей зоне вне триггера">Горячая зона</th></>}</tr></thead>
           <tbody>{players.map((player) => (
             <tr key={player.playerId} className={player.playerId === playerId ? 'is-current-player' : ''}>
               <td><span className="profile-match-player"><PlayerHead playerId={player.playerId} nickname={player.nickname} /><strong>{player.nickname}</strong></span></td>
               <td>{player.kills} / {player.deaths} / {player.assists}</td>
-              <td>{numberFormatter.format(player.damageDealt)}</td><td>{player.vehicleDestructions}</td><td>{player.kd}</td>
+              <td>{numberFormatter.format(player.damageDealt)}</td>
+              <td>{destroyedVehicles(player)}</td>
+              <td>{destroyedDrones(player)}</td>
+              <td>{player.kd}</td>
               {score != null && <><td>{objectiveTime(player.triggerTimeMs)}</td><td>{objectiveTime(player.outerZoneTimeMs)}</td></>}
             </tr>
           ))}</tbody>
