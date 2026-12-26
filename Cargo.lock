@@ -220,6 +220,7 @@ dependencies = [
  "chrono",
  "crc32fast",
  "dotenvy",
+ "flate2",
  "hmac",
  "http-body-util",
  "image",

@@ -3,9 +3,14 @@ use axum::extract::DefaultBodyLimit;
 use axum::routing::{get, post};
 
 pub mod handlers;
+mod positions;
 
 pub fn router() -> Router<crate::app::state::SharedAppState> {
     Router::new()
+        .route(
+            "/api/metrics/positions/{game_id}",
+            post(positions::upload).get(positions::download),
+        )
         .route(
             "/api/metrics/timeline/{game_id}",
             post(handlers::ingest_timeline),

@@ -15,6 +15,7 @@ impl MigrationTrait for CreateMetricsTables {
     async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
         create_ingestion(manager).await?;
         create_match(manager).await?;
+        create_positions(manager).await?;
         create_player(manager).await?;
         create_player_nickname(manager).await?;
         create_match_player(manager).await?;
@@ -25,6 +26,14 @@ impl MigrationTrait for CreateMetricsTables {
     }
 
     async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager
+            .drop_table(
+                Table::drop()
+                    .table(MetricMatchPositions::Table)
+                    .if_exists()
+                    .to_owned(),
+            )
+            .await?;
         manager
             .drop_table(
                 Table::drop()
@@ -151,6 +160,60 @@ async fn create_ingestion(manager: &SchemaManager<'_>) -> Result<(), DbErr> {
                 .col(ColumnDef::new(MetricIngestion::Warnings).text().not_null())
                 .col(timestamp(MetricIngestion::CreatedAt))
                 .col(timestamp(MetricIngestion::CompletedAt))
+                .to_owned(),
+        )
+        .await
+}
+
+#[derive(Copy, Clone, DeriveIden)]
+enum MetricMatchPositions {
+    Table,
+    GameId,
+    Sha256,
+    Frames,
+    Samples,
+    Payload,
+}
+
+async fn create_positions(manager: &SchemaManager<'_>) -> Result<(), DbErr> {
+    manager
+        .create_table(
+            Table::create()
+                .table(MetricMatchPositions::Table)
+                .if_not_exists()
+                .col(
+                    ColumnDef::new(MetricMatchPositions::GameId)
+                        .uuid()
+                        .not_null()
+                        .primary_key(),
+                )
+                .col(
+                    ColumnDef::new(MetricMatchPositions::Sha256)
+                        .string_len(64)
+                        .not_null(),
+                )
+                .col(
+                    ColumnDef::new(MetricMatchPositions::Frames)
+                        .big_integer()
+                        .not_null(),
+                )
+                .col(
+                    ColumnDef::new(MetricMatchPositions::Samples)
+                        .big_integer()
+                        .not_null(),
+                )
+                .col(
+                    ColumnDef::new(MetricMatchPositions::Payload)
+                        .binary()
+                        .not_null(),
+                )
+                .foreign_key(
+                    ForeignKey::create()
+                        .name("fk-metric-positions-match")
+                        .from(MetricMatchPositions::Table, MetricMatchPositions::GameId)
+                        .to(MetricMatch::Table, MetricMatch::GameId)
+                        .on_delete(ForeignKeyAction::Cascade),
+                )
                 .to_owned(),
         )
         .await

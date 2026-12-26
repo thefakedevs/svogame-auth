@@ -33,6 +33,142 @@ const C: &str = "20000000-0000-0000-0000-000000000003";
 const D: &str = "20000000-0000-0000-0000-000000000004";
 const SECRET: &str = "test-metrics-secret";
 
+fn gzip(data: &[u8]) -> Vec<u8> {
+    use std::io::Write;
+    let mut output = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    output.write_all(data).unwrap();
+    output.finish().unwrap()
+}
+
+#[tokio::test]
+async fn private_position_archives_are_validated_and_idempotent() {
+    let app = TestApp::spawn().await;
+    let path = app.url(&format!("/api/metrics/positions/{GAME}"));
+    let frame = serde_json::json!({
+        "gameId": GAME, "timestampMs": 1_700_000_001_000_i64,
+        "players":[{"playerId":A, "team":"Attack", "dimension":"minecraft:overworld",
+        "x":0.5,"y":-60.0,"z":715.25,"segment":B}]
+    });
+    let payload = gzip(frame.to_string().as_bytes());
+    let upload = |bytes: Vec<u8>| {
+        app.client
+            .post(&path)
+            .bearer_auth(SECRET)
+            .header("content-type", "application/gzip")
+            .body(bytes)
+    };
+    assert_eq!(
+        app.client.get(&path).send().await.unwrap().status(),
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        app.client
+            .post(&path)
+            .body(payload.clone())
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        upload(payload.clone()).send().await.unwrap().status(),
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        upload_raw(&app, GAME, &complete_timeline(GAME), SECRET)
+            .await
+            .status(),
+        StatusCode::CREATED
+    );
+    let mut duplicate = frame.clone();
+    duplicate["players"]
+        .as_array_mut()
+        .unwrap()
+        .push(frame["players"][0].clone());
+    let mut outside = frame.clone();
+    outside["timestampMs"] = serde_json::json!(0);
+    let mut invalid_player = frame.clone();
+    invalid_player["players"][0]["playerId"] = serde_json::json!(D);
+    for bad in [
+        vec![1, 2],
+        gzip(duplicate.to_string().as_bytes()),
+        gzip(outside.to_string().as_bytes()),
+        gzip(invalid_player.to_string().as_bytes()),
+        gzip(format!("{frame}\n{frame}").as_bytes()),
+        payload[..payload.len() - 1].to_vec(),
+    ] {
+        assert_eq!(
+            upload(bad).send().await.unwrap().status(),
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+    }
+    for status in [StatusCode::CREATED, StatusCode::OK] {
+        assert_eq!(
+            upload(payload.clone()).send().await.unwrap().status(),
+            status
+        );
+    }
+    let mut changed = frame;
+    changed["players"][0]["x"] = serde_json::json!(5);
+    assert_eq!(
+        upload(gzip(changed.to_string().as_bytes()))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::CONFLICT
+    );
+    let download = app
+        .client
+        .get(&path)
+        .bearer_auth(SECRET)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(download.status(), StatusCode::OK);
+    assert_eq!(download.headers()["cache-control"], "private, no-store");
+    assert_eq!(download.bytes().await.unwrap().as_ref(), payload.as_slice());
+    assert_eq!(
+        app.client.get(&path).send().await.unwrap().status(),
+        StatusCode::UNAUTHORIZED
+    );
+}
+
+#[tokio::test]
+#[ignore = "set SVO_POSITION_PROBE to the isolated demo output directory"]
+async fn real_match_positions_round_trip() {
+    let dir = std::path::PathBuf::from(std::env::var("SVO_POSITION_PROBE").unwrap());
+    let timeline = std::fs::read_to_string(dir.join("timeline.ndjson")).unwrap();
+    let payload = std::fs::read(dir.join("positions.ndjson.gz")).unwrap();
+    let first: Value = serde_json::from_str(timeline.lines().next().unwrap()).unwrap();
+    let id = first["gameId"].as_str().unwrap();
+    let app = TestApp::spawn().await;
+    assert_eq!(
+        upload_raw(&app, id, &timeline, SECRET).await.status(),
+        StatusCode::CREATED
+    );
+    let path = app.url(&format!("/api/metrics/positions/{id}"));
+    let response = app
+        .client
+        .post(&path)
+        .bearer_auth(SECRET)
+        .header("content-type", "application/gzip")
+        .body(payload.clone())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let download = app
+        .client
+        .get(&path)
+        .bearer_auth(SECRET)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(download.bytes().await.unwrap().as_ref(), payload.as_slice());
+}
+
 #[tokio::test]
 async fn metrics_pipeline_is_authenticated_transactional_idempotent_and_queryable() {
     let app = TestApp::spawn().await;

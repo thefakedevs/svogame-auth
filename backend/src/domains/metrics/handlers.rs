@@ -629,7 +629,7 @@ fn stream_transport_error(detail: String) -> TimelineStreamError {
     })
 }
 
-fn authorize_ingestion(
+pub(super) fn authorize_ingestion(
     headers: &HeaderMap,
     configured_secret: Option<&str>,
 ) -> Result<(), HttpError> {
@@ -923,7 +923,7 @@ fn parse_uuid(value: &str, label: &str) -> Result<Uuid, HttpError> {
     Uuid::parse_str(value).map_err(|_| HttpError::bad_request(format!("Invalid {label}")))
 }
 
-fn database_error(error: sea_orm::DbErr) -> Response {
+pub(super) fn database_error(error: sea_orm::DbErr) -> Response {
     tracing::error!(action = "metrics.read.failed", error = %error, "Metric read failed");
     HttpError::internal_error("Database error").into_response()
 }

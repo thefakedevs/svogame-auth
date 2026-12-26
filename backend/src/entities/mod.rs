@@ -15,6 +15,7 @@ pub(crate) mod metric_discord_outbox;
 pub(crate) mod metric_ingestion;
 pub(crate) mod metric_match;
 pub(crate) mod metric_match_player;
+pub(crate) mod metric_match_positions;
 pub(crate) mod metric_player;
 pub(crate) mod metric_player_match_stat;
 pub(crate) mod metric_player_nickname;
