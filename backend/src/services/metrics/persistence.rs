@@ -417,13 +417,39 @@ fn legacy_discord_description(aggregate: &MatchAggregate) -> String {
     truncate_chars(&lines.join("\n\n"), 4000)
 }
 
+fn discord_field_value(text: &str) -> String {
+    // Reserve room for the ellipsis, including when a nickname contains emoji.
+    if text.encode_utf16().count() <= 1024 {
+        return text.to_owned();
+    }
+    let mut result = String::new();
+    let mut remaining = 1023;
+    for ch in text.chars() {
+        if ch.len_utf16() > remaining {
+            break;
+        }
+        result.push(ch);
+        remaining -= ch.len_utf16();
+    }
+    if let Some((rows, _)) = result.rsplit_once('\n') {
+        return format!("{rows}\n…");
+    }
+    result.push('…');
+    result
+}
+
 fn legacy_discord_embeds(aggregate: &MatchAggregate) -> Vec<Value> {
     const EMBED_CHAR_LIMIT: usize = 4096;
-    const FIELD_VALUE_LIMIT: usize = 1024;
+    let trigger = aggregate.mode_id.as_deref() == Some("trigger");
+    let heading = if trigger {
+        "🎮 Статистика игры · Trigger"
+    } else {
+        "🎮 Статистика игры"
+    };
     let duration_seconds = aggregate.duration_ms().unwrap_or_default() / 1000;
     let footer = json!({ "text": format!("⏱ Длительность: {:02}:{:02}", duration_seconds / 60, duration_seconds % 60) });
     let mut fields = Vec::new();
-    let sides: &[&str] = if aggregate.mode_id.as_deref() == Some("trigger") {
+    let sides: &[&str] = if trigger {
         &["blue", "red", "green"]
     } else {
         &["Attack", "Defense"]
@@ -434,7 +460,16 @@ fn legacy_discord_embeds(aggregate: &MatchAggregate) -> Vec<Value> {
             .iter()
             .filter(|player| player.final_team.as_deref() == Some(team))
             .collect::<Vec<_>>();
-        if players.is_empty() {
+        // Trigger matches have a meaningful result even when a side had no
+        // eligible players. Keep the scored side in the Discord summary so
+        // the result is not silently lost from the notification.
+        if players.is_empty()
+            && !(trigger
+                && aggregate
+                    .scores
+                    .as_ref()
+                    .is_some_and(|s| s.contains_key(team)))
+        {
             continue;
         }
         players.sort_by(|left, right| {
@@ -468,7 +503,7 @@ fn legacy_discord_embeds(aggregate: &MatchAggregate) -> Vec<Value> {
             .iter()
             .enumerate()
             .map(|(index, player)| {
-                format!(
+                let mut row = format!(
                     "{}. **{}** → {}K/{}D/{}A • {:.0} DMG",
                     index + 1,
                     truncate_chars(&player.nickname, 128),
@@ -476,28 +511,58 @@ fn legacy_discord_embeds(aggregate: &MatchAggregate) -> Vec<Value> {
                     player.stats.deaths,
                     player.stats.assists,
                     player.stats.damage_dealt
-                )
+                );
+                if trigger {
+                    if player.stats.vehicle_destructions > 0 {
+                        let drones = player
+                            .stats
+                            .vehicle_kills_by_type
+                            .get("DRONE")
+                            .copied()
+                            .unwrap_or_default();
+                        let vehicles = player.stats.vehicle_destructions - drones;
+                        row.push_str(&format!(" • Техника {vehicles} • Дроны {drones}"));
+                    }
+                    for (label, time) in [
+                        ("Точка", player.stats.trigger_time_ms),
+                        ("Периметр", player.stats.outer_zone_time_ms),
+                    ] {
+                        if let Some(ms) = time {
+                            row.push_str(&format!(
+                                " • {label} {:02}:{:02}",
+                                ms / 60_000,
+                                ms / 1000 % 60
+                            ));
+                        }
+                    }
+                }
+                row
             })
             .collect::<Vec<_>>()
             .join("\n");
-        fields.push(json!({ "name": name, "value": truncate_chars(&value, FIELD_VALUE_LIMIT), "inline": false }));
+        let value = if value.is_empty() {
+            "Нет игроков".to_string()
+        } else {
+            value
+        };
+        fields.push(json!({ "name": name, "value": discord_field_value(&value), "inline": false }));
     }
-    let highlights = legacy_highlights(&aggregate.players);
+    let highlights = legacy_highlights(&aggregate.players, trigger);
     if !highlights.is_empty() {
         fields.push(json!({
             "name": "📊 Особые достижения",
-            "value": truncate_chars(&highlights.join("\n"), FIELD_VALUE_LIMIT),
+            "value": discord_field_value(&highlights.join("\n")),
             "inline": false
         }));
     }
     let mut embeds = Vec::new();
     let mut current_fields = Vec::new();
-    let mut current_size = "🎮 Статистика игры".chars().count();
+    let mut current_size = heading.chars().count();
     for field in fields {
         let field_size = field["name"].as_str().unwrap_or_default().chars().count()
             + field["value"].as_str().unwrap_or_default().chars().count();
         if !current_fields.is_empty() && current_size + field_size > EMBED_CHAR_LIMIT {
-            embeds.push(json!({ "title": "🎮 Статистика игры", "color": 3447003, "footer": footer, "fields": current_fields }));
+            embeds.push(json!({ "title": heading, "color": 3447003, "footer": footer, "fields": current_fields }));
             current_fields = Vec::new();
             current_size = "🎮 Статистика игры (продолжение)".chars().count();
         }
@@ -506,7 +571,7 @@ fn legacy_discord_embeds(aggregate: &MatchAggregate) -> Vec<Value> {
     }
     if !current_fields.is_empty() {
         let title = if embeds.is_empty() {
-            "🎮 Статистика игры"
+            heading
         } else {
             "🎮 Статистика игры (продолжение)"
         };
@@ -525,7 +590,7 @@ fn legacy_discord_embeds(aggregate: &MatchAggregate) -> Vec<Value> {
     embeds
 }
 
-fn legacy_highlights(players: &[PlayerAggregate]) -> Vec<String> {
+fn legacy_highlights(players: &[PlayerAggregate], trigger: bool) -> Vec<String> {
     let mut highlights = Vec::new();
     if let Some(player) = players.iter().max_by_key(|player| player.stats.teamkills)
         && player.stats.teamkills > 0
@@ -540,8 +605,13 @@ fn legacy_highlights(players: &[PlayerAggregate]) -> Vec<String> {
         .max_by_key(|player| player.stats.vehicle_destructions)
         && player.stats.vehicle_destructions > 0
     {
+        let label = if trigger {
+            "Уничтожено техники и дронов"
+        } else {
+            "Уничтожено техники"
+        };
         highlights.push(format!(
-            "💥 **Уничтожено техники:** {} ({} уничтожено)",
+            "💥 **{label}:** {} ({} уничтожено)",
             player.nickname, player.stats.vehicle_destructions
         ));
     }
@@ -646,6 +716,51 @@ fn truncate_chars(value: &str, limit: usize) -> String {
         format!("{truncated}…")
     } else {
         truncated
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn long_discord_fields_keep_complete_rows_and_fit_the_limit() {
+        let value = discord_field_value(&format!("Alpha\n{}", "🎮".repeat(600)));
+        assert_eq!(value, "Alpha\n…");
+        assert_eq!(discord_field_value(&"a".repeat(1024)).len(), 1024);
+        assert_eq!(discord_field_value(&"a".repeat(1025)).chars().count(), 1024);
+    }
+
+    #[test]
+    fn trigger_discord_embed_keeps_scored_empty_sides() {
+        let mut scores = BTreeMap::new();
+        scores.insert("blue".to_string(), 3);
+        scores.insert("green".to_string(), 0);
+        scores.insert("red".to_string(), 1);
+        let aggregate = MatchAggregate {
+            game_id: Uuid::nil(),
+            map: "trigger".to_string(),
+            mode_id: Some("trigger".to_string()),
+            scores: Some(scores),
+            end_reason: Some("limit".to_string()),
+            start_timestamp_ms: 0,
+            end_timestamp_ms: Some(60_000),
+            winning_team: Some("blue".to_string()),
+            status: "completed",
+            event_count: 1,
+            event_counts: BTreeMap::new(),
+            warnings: Vec::new(),
+            players: Vec::new(),
+        };
+
+        let embeds = legacy_discord_embeds(&aggregate);
+        let fields = embeds[0]["fields"].as_array().expect("Discord fields");
+        assert_eq!(fields.len(), 3);
+        assert_eq!(fields[0]["name"], "🏆 🔵 Синие · 3");
+        assert_eq!(fields[1]["name"], "🔴 Красные · 1");
+        assert_eq!(fields[2]["name"], "🟢 Зелёные · 0");
+        assert!(fields.iter().all(|field| field["value"] == "Нет игроков"));
     }
 }
 

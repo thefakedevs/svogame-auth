@@ -189,6 +189,87 @@ mod tests {
     }
 
     #[test]
+    fn cancelled_ctf_and_extraction_are_excluded_from_played_matches() {
+        for (mode, side) in [("ctf", "Attack"), ("extraction", "solo_12345678")] {
+            let start = event(
+                "game_started",
+                0,
+                &format!(r#""gameId":"{GAME}","map":"test","modeId":"{mode}""#),
+            );
+            let finish = event(
+                "game_ended",
+                2,
+                &format!(r#""gameId":"{GAME}","winningTeam":null,"reason":"cancelled""#),
+            );
+            let body = [start, join(A, "A", side, 1), finish].join("\n");
+            let timeline = parse(&body).unwrap();
+            assert_eq!(timeline.aggregate.status, "cancelled");
+            assert_eq!(player(&timeline, A).stats.matches_played, 0);
+            assert!(parse(&body.replace("null", r#""Attack""#)).is_err());
+        }
+    }
+
+    #[test]
+    fn extraction_accepts_squad_and_solo_ids_and_skips_observers() {
+        let start = event(
+            "game_started",
+            0,
+            &format!(r#""gameId":"{GAME}","map":"test","modeId":"extraction""#),
+        );
+        let finish = event(
+            "game_ended",
+            5,
+            &format!(r#""gameId":"{GAME}","winningTeam":null,"reason":"cancelled","scores":{{}}"#),
+        );
+        let body = [
+            start,
+            join(A, "A", "squad_1", 1),
+            join(B, "B", "solo_baa00001", 2),
+            join(C, "C", "715d4c25_4cce_4966_94a6_75aabc993160_2", 3),
+            join(D, "D", "Spectators", 4),
+            finish,
+        ]
+        .join("\n");
+        let timeline = parse(&body).unwrap();
+        assert_eq!(timeline.aggregate.players.len(), 3);
+        assert_eq!(player(&timeline, A).final_team.as_deref(), Some("squad_1"));
+        assert_eq!(player(&timeline, B).stats.matches_played, 0);
+        assert_eq!(player(&timeline, C).stats.wins, 0);
+        assert!(parse(&body.replace("extraction", "ctf")).is_err());
+    }
+
+    #[test]
+    fn manual_trigger_finish_preserves_scores_and_only_accepts_participating_sides() {
+        let start = event(
+            "game_started",
+            0,
+            &format!(r#""gameId":"{GAME}","map":"test","modeId":"trigger""#),
+        );
+        let body = |winner: &str, reason: &str| {
+            let finish = event(
+                "game_ended",
+                2,
+                &format!(
+                    r#""gameId":"{GAME}","winningTeam":{winner},"scores":{{"blue":0,"red":8}},"reason":"{reason}""#
+                ),
+            );
+            [start.clone(), join(A, "A", "blue", 1), finish].join("\n")
+        };
+        let awarded = parse(&body(r#""blue""#, "manual")).unwrap();
+        assert_eq!(awarded.aggregate.end_reason.as_deref(), Some("manual"));
+        assert_eq!(awarded.aggregate.scores.as_ref().unwrap()["red"], 8);
+        assert_eq!(player(&awarded, A).stats.wins, 1);
+        let draw = parse(&body("null", "manual")).unwrap();
+        assert_eq!(draw.aggregate.status, "completed");
+        assert_eq!(player(&draw, A).stats.wins, 0);
+        assert!(parse(&body(r#""green""#, "manual")).is_err());
+        assert!(parse(&body(r#""blue""#, "timeout")).is_err());
+        assert!(parse(&body(r#""blue""#, "limit")).is_err());
+        assert!(parse(&body(r#""red""#, "cancelled")).is_err());
+        assert!(parse(&body(r#""red""#, "other")).is_err());
+    }
+
+    #[test]
     fn trigger_sides_absolute_time_and_results() {
         let start = event(
             "game_started",

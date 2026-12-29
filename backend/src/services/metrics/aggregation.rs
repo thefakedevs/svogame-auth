@@ -95,6 +95,8 @@ pub enum AggregationError {
     EndBeforeStart,
     #[error("invalid trigger event on line {0}")]
     InvalidTrigger(u64),
+    #[error("cancelled match has a winner on line {0}")]
+    CancelledWithWinner(u64),
     #[error("timeline does not contain any players")]
     NoPlayers,
 }
@@ -217,26 +219,38 @@ impl TimelineAggregator {
                     if !scores.contains_key("blue")
                         || !scores.contains_key("red")
                         || scores.keys().any(|id| !is_trigger_side(id))
-                        || !matches!(reason.as_deref(), Some("limit" | "timeout" | "cancelled"))
                     {
                         return Err(AggregationError::InvalidTrigger(line));
                     }
-                    let highest = scores.values().max();
-                    let mut leaders = scores.iter().filter(|(_, s)| Some(*s) == highest);
-                    let first = leaders.next().map(|(name, _)| name.as_str());
-                    let expected =
-                        if reason.as_deref() == Some("cancelled") || leaders.next().is_some() {
-                            None
-                        } else {
-                            first
-                        };
-                    if winning_team.as_deref() != expected
-                        || (reason.as_deref() == Some("limit") && expected.is_none())
-                    {
+                    let valid_result = match reason.as_deref() {
+                        // An administrator can award the round to a participating side or declare a draw.
+                        // Preserve the actual score, including ties and overturned leads.
+                        Some("manual") => winning_team
+                            .as_ref()
+                            .is_none_or(|team| scores.contains_key(team)),
+                        Some("cancelled") => winning_team.is_none(),
+                        Some("limit" | "timeout") => {
+                            let highest = scores.values().max();
+                            let mut leaders = scores.iter().filter(|(_, s)| Some(*s) == highest);
+                            let first = leaders.next().map(|(name, _)| name.as_str());
+                            let expected = first.filter(|_| leaders.next().is_none());
+                            winning_team.as_deref() == expected
+                                && (reason.as_deref() != Some("limit") || expected.is_some())
+                        }
+                        _ => false,
+                    };
+                    if !valid_result {
                         return Err(AggregationError::InvalidTrigger(line));
                     }
                     self.end_reason = reason;
                     self.scores = Some(scores);
+                } else if matches!(self.mode_id.as_deref(), Some("ctf" | "extraction"))
+                    && reason.as_deref() == Some("cancelled")
+                {
+                    if winning_team.is_some() {
+                        return Err(AggregationError::CancelledWithWinner(line));
+                    }
+                    self.end_reason = reason;
                 }
                 self.winning_team = winning_team;
             }
@@ -362,20 +376,20 @@ impl TimelineAggregator {
             );
         }
 
-        let trigger = self.mode_id.as_deref() == Some("trigger");
+        let mode = self.mode_id.as_deref();
         let cancelled = self.end_reason.as_deref() == Some("cancelled");
         let completed = self.end_timestamp_ms.is_some() && !cancelled;
         let winning_team = self.winning_team.clone();
         let mut players = self
             .players
             .into_iter()
-            .filter(|(_, player)| valid_team(player.current_team.as_deref(), trigger).is_some())
+            .filter(|(_, player)| valid_team(player.current_team.as_deref(), mode).is_some())
             .map(|(player_id, mut player)| {
                 player.stats.matches_played = i64::from(completed);
                 if completed
                     && let (Some(winner), Some(team)) = (
                         winning_team.as_deref(),
-                        valid_team(player.current_team.as_deref(), trigger),
+                        valid_team(player.current_team.as_deref(), mode),
                     )
                 {
                     if winner == team {
@@ -740,18 +754,11 @@ impl TimelineAggregator {
     }
 
     fn team_relation(&self, left: Uuid, right: Uuid) -> Option<bool> {
-        let left = self.players.get(&left).and_then(|player| {
-            valid_team(
-                player.current_team.as_deref(),
-                self.mode_id.as_deref() == Some("trigger"),
-            )
-        });
-        let right = self.players.get(&right).and_then(|player| {
-            valid_team(
-                player.current_team.as_deref(),
-                self.mode_id.as_deref() == Some("trigger"),
-            )
-        });
+        let side = |id| {
+            let team = self.players.get(&id)?.current_team.as_deref();
+            valid_team(team, self.mode_id.as_deref())
+        };
+        let (left, right) = (side(left), side(right));
         match (left, right) {
             (Some(left), Some(right)) => Some(left == right),
             _ => None,
@@ -790,13 +797,19 @@ fn close_presence(player: &mut PlayerState, end: i64, warnings: &mut Vec<String>
     }
 }
 
-fn valid_team(team: Option<&str>, trigger: bool) -> Option<&str> {
-    if trigger {
-        return team.filter(|name| is_trigger_side(name));
-    }
-    match team {
-        Some("Attack" | "Defense") => team,
-        _ => None,
+fn valid_team<'a>(team: Option<&'a str>, mode: Option<&str>) -> Option<&'a str> {
+    match mode {
+        Some("trigger") => team.filter(|name| is_trigger_side(name)),
+        // Extraction uses the squad ID from the scoreboard, including solo_<id>.
+        // Keep historical Attack/Defense assignments readable as well.
+        Some("extraction") => team.filter(|name| {
+            matches!(*name, "Attack" | "Defense")
+                || (!matches!(*name, "" | "spectators" | "observers")
+                    && name
+                        .bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'))
+        }),
+        _ => team.filter(|name| matches!(*name, "Attack" | "Defense")),
     }
 }
 

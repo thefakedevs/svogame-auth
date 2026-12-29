@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use auth::entities::{
     MetricDiscordOutbox, MetricDiscordOutboxActiveModel, MetricIngestion, MetricIngestionColumn,
-    UserActiveModel,
+    MetricMatch, UserActiveModel,
 };
 use auth::services::metrics::discord::process_next_delivery;
 use axum::extract::State;
@@ -451,6 +451,71 @@ async fn upload_raw(app: &TestApp, game_id: &str, body: &str, secret: &str) -> r
         .send()
         .await
         .expect("send metric timeline")
+}
+
+#[tokio::test]
+async fn manual_finish_is_published_once_and_cancelled_games_are_not_queued() {
+    let app = TestApp::spawn().await;
+    let start = 1_700_000_000_000_i64;
+    for (id, mode, team, winner, reason) in [
+        (GAME, "trigger", "blue", Some("blue"), "manual"),
+        (MULTIPART_GAME, "ctf", "Attack", None, "cancelled"),
+        (
+            INCOMPLETE_GAME,
+            "extraction",
+            "solo_20000000",
+            None,
+            "cancelled",
+        ),
+    ] {
+        let scores = if mode == "trigger" {
+            serde_json::json!({"blue":0, "red":8, "green":0})
+        } else {
+            serde_json::json!({})
+        };
+        let timeline = [
+            serde_json::json!({
+                "type":"game_started", "timestampMs":start, "gameId":id,
+                "map":"integration-map", "modeId":mode
+            })
+            .to_string(),
+            join(A, "Alpha", team, start + 1),
+            serde_json::json!({
+                "type":"game_ended", "timestampMs":start + 2000, "gameId":id,
+                "winningTeam":winner, "reason":reason, "scores":scores
+            })
+            .to_string(),
+        ]
+        .join("\n");
+        for expected in [StatusCode::CREATED, StatusCode::OK] {
+            let response = upload_raw(&app, id, &timeline, SECRET).await;
+            assert_eq!(response.status(), expected, "{mode}");
+        }
+        let key = Uuid::parse_str(id).unwrap();
+        let result = MetricMatch::find_by_id(key)
+            .one(&app.db)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(result.end_reason.as_deref(), Some(reason));
+        assert_eq!(result.winning_team.as_deref(), winner);
+        let notice = MetricDiscordOutbox::find_by_id(key)
+            .one(&app.db)
+            .await
+            .unwrap();
+        if reason == "cancelled" {
+            assert_eq!(result.status, "cancelled");
+            assert!(notice.is_none(), "{mode}");
+        } else {
+            assert_eq!(result.status, "completed");
+            let embeds: Value = serde_json::from_str(&notice.unwrap().description).unwrap();
+            assert_eq!(embeds[0]["title"], "🎮 Статистика игры · Trigger");
+            assert_eq!(embeds[0]["fields"][0]["name"], "🏆 🔵 Синие · 0");
+            assert_eq!(embeds[0]["fields"][1]["name"], "🔴 Красные · 8");
+            assert_eq!(embeds[0]["fields"][1]["value"], "Нет игроков");
+        }
+    }
+    assert_eq!(MetricDiscordOutbox::find().count(&app.db).await.unwrap(), 1);
 }
 
 #[tokio::test]
