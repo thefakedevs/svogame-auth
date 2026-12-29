@@ -55,6 +55,5 @@ export function pageTitleForPath(pathname: string) {
   if (pathname === paths.legalProjectRules) return 'Общие правила проекта | SvoCraft'
   if (pathname === paths.legalCommunityRules) return 'Правила сообщества | SvoCraft'
   if (pathname === paths.legalCtfRules) return 'Правила CTF | SvoCraft'
-  if (pathname.startsWith(paths.wiki)) return 'Вики | SvoCraft'
   return 'Авторизация | SvoCraft'
 }

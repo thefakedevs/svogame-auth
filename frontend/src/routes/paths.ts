@@ -24,8 +24,9 @@ export const paths = {
   legalProjectRules: '/legal/project_rules',
   legalCommunityRules: '/legal/community_rules',
   legalCtfRules: '/legal/ctf_rules',
-  wiki: '/wiki',
 } as const
+
+export const WIKI_URL = 'https://wiki.svocraft.xyz/'
 
 export type AppPath = (typeof paths)[keyof typeof paths]
 

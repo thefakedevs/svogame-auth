@@ -18,9 +18,9 @@ The downloads page provides launcher builds for supported desktop platforms. Pla
 
 ### Wiki
 
-URL: https://svocraft.xyz/wiki/
+URL: https://wiki.svocraft.xyz/
 
-The wiki contains player documentation. The getting started guide is available at https://svocraft.xyz/wiki/getting-started.html and should be treated as the canonical onboarding document for new players.
+The wiki contains player documentation. The getting started guide is available at https://wiki.svocraft.xyz/Руководство/начало-игры and should be treated as the canonical onboarding document for new players.
 
 ### Shop
 

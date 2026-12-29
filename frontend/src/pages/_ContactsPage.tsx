@@ -24,7 +24,7 @@ export default function ContactsPage() {
               <a
                 className="btn btn-sm btn-secondary-accent"
                 href="https://discord.gg/UQQK4ykxMa"
-                data-cta="contacts-discord"
+
                 target="_blank"
                 rel="noreferrer"
               >
@@ -43,7 +43,7 @@ export default function ContactsPage() {
               <a
                 className="btn btn-sm btn-secondary-accent"
                 href="https://t.me/sv0craft"
-                data-cta="contacts-telegram-channel"
+
                 target="_blank"
                 rel="noreferrer"
               >
@@ -62,7 +62,7 @@ export default function ContactsPage() {
               <a
                 className="btn btn-sm btn-secondary-accent"
                 href="https://www.tiktok.com/@sv0craft"
-                data-cta="contacts-tiktok"
+
                 target="_blank"
                 rel="noreferrer"
               >
@@ -86,7 +86,7 @@ export default function ContactsPage() {
               <a
                 className="btn btn-sm btn-secondary-accent"
                 href="mailto:svocraft@xyecoc.com"
-                data-cta="contacts-support-email"
+
               >
                 svocraft@xyecoc.com
               </a>
@@ -103,7 +103,7 @@ export default function ContactsPage() {
               <a
                 className="btn btn-sm btn-secondary-accent"
                 href="https://t.me/svocraft_sup"
-                data-cta="contacts-support-telegram"
+
                 target="_blank"
                 rel="noreferrer"
               >

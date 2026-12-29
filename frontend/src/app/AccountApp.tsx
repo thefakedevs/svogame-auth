@@ -2,10 +2,9 @@ import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import { Toaster } from 'react-hot-toast'
 import AppHeader from '../components/layout/AppHeader'
 import { paths } from '../routes/paths'
-import { buildAnalyticsPath, trackPageView } from '../services/analytics'
 import { applySeoMeta } from '../services/seo'
 import { replaceUrl, usePathname, useSearch } from '../shared/navigation/history'
-import { normalizePathname, pageTitleForPath } from '../shared/navigation/routes'
+import { normalizePathname } from '../shared/navigation/routes'
 
 const AdminPage = lazy(() => import('../components/admin/AdminPage'))
 const ProfilePage = lazy(() => import('../components/profile/ProfilePage'))
@@ -327,10 +326,6 @@ export default function AccountApp() {
 
     applySeoMeta(pathname)
   }, [pathname])
-
-  useEffect(() => {
-    trackPageView(buildAnalyticsPath(pathname, search), pageTitleForPath(pathname))
-  }, [pathname, search])
 
   let page = referralRedirectUrl ? null : <NotFoundShell />
 

@@ -176,7 +176,7 @@ export default function ProfileNewPlayerModal({ onClose }: { onClose: () => void
                   <h3>{download.title}</h3>
                 </div>
                 <p>{download.description}</p>
-                <a className="btn primary" href={download.href} download data-analytics-event="download_launcher" data-cta={`profile-onboarding-${download.id}`}>
+                <a className="btn primary" href={download.href} download>
                   Скачать
                   <span>{download.label}</span>
                 </a>

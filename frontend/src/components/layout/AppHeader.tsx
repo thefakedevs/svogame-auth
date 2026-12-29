@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { toDisplayError } from '../../api/http'
 import { getMyDefaultWalletBalance, type WalletBalanceResponse } from '../../api/inventory'
 import { buildAuthUrl } from '../../routes/auth'
-import { paths } from '../../routes/paths'
+import { paths, WIKI_URL } from '../../routes/paths'
 import { navigateTo } from '../../shared/navigation/history'
 import { clearAuthSession, getAuthToken } from '../../shared/session/auth-session'
 import { validateTokenFormat } from '../../shared/session/token'
@@ -193,7 +193,7 @@ export default function AppHeader({ pageTitle }: Props) {
           {authUser?.isSuperuser ? <a href={paths.admin}>Админка</a> : null}
         </div>
         <div className="app-header__menu-section app-header__menu-section">
-          <a href={`${paths.wiki}`}>Вики проекта</a>
+          <a href={WIKI_URL}>Вики проекта</a>
         </div>
         <div className="app-header__menu-section app-header__menu-section--danger">
           <a onClick={onLogout}>Выйти</a>

@@ -6,8 +6,8 @@
 
 - [Homepage](https://svocraft.xyz/) - overview of the server, game modes, launcher entry points, community links, and current player-facing calls to action.
 - [Launcher downloads](https://svocraft.xyz/downloads) - platform downloads for the SvoCraft launcher.
-- [Wiki](https://svocraft.xyz/wiki/) - player documentation and onboarding materials.
-- [Getting started](https://svocraft.xyz/wiki/getting-started.html) - first steps for new players.
+- [Wiki](https://wiki.svocraft.xyz/) - player documentation and onboarding materials.
+- [Getting started](https://wiki.svocraft.xyz/Руководство/начало-игры) - first steps for new players.
 - [Shop](https://svocraft.xyz/shop) - cosmetic items and project support purchases.
 - [Contacts](https://svocraft.xyz/contacts) - official community, support, and social links.
 - [Legal documents](https://svocraft.xyz/legal) - public offer, user agreement, privacy policy, refund policy, and project rules.

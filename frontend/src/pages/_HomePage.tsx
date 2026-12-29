@@ -542,16 +542,16 @@ useEffect(() => {
             <a
               className="btn primary btn-lg"
               href="/auth"
-              data-analytics-event="start_play"
-              data-cta="hero-start-play"
+
+
             >
               Начать играть
             </a>
             <a
               className="btn btn-secondary-accent btn-lg"
               href="/downloads"
-              data-analytics-event="download_launcher"
-              data-cta="hero-download-launcher"
+
+
               aria-label="Скачать лаунчер SvoCraft"
             >
               Скачать лаунчер
@@ -584,8 +584,8 @@ useEffect(() => {
               <a
                 className="btn btn-sm btn-secondary-accent"
                 href="/auth"
-                data-analytics-event="start_play"
-                data-cta="mode-capture-flag-start"
+
+
               >
                 Подготовиться к ивенту
               </a>
@@ -604,8 +604,8 @@ useEffect(() => {
               <a
                 className="btn btn-sm btn-secondary-accent"
                 href="/auth"
-                data-analytics-event="start_play"
-                data-cta="mode-duels-start"
+
+
               >
                 Войти в мини-игру
               </a>
@@ -644,8 +644,8 @@ useEffect(() => {
             <a
               className="btn primary btn-lg"
               href="/downloads"
-              data-analytics-event="download_launcher"
-              data-cta="start-download-launcher"
+
+
             >
               Скачать лаунчер
             </a>
@@ -677,8 +677,8 @@ useEffect(() => {
               <button
                 type="button"
                 className="landing-gallery-card"
-                data-analytics-event="open_gallery"
-                data-cta="gallery-capture-flag-arena"
+
+
                 aria-label="Открыть изображение: Арена захвата флага"
               >
                 <img
@@ -709,8 +709,8 @@ useEffect(() => {
               <button
                 type="button"
                 className="landing-gallery-card"
-                data-analytics-event="open_gallery"
-                data-cta="gallery-duel-bridge"
+
+
                 aria-label="Открыть изображение: Дуэльная линия"
               >
                 <img
@@ -741,8 +741,8 @@ useEffect(() => {
               <button
                 type="button"
                 className="landing-gallery-card"
-                data-analytics-event="open_gallery"
-                data-cta="gallery-team-spawn"
+
+
                 aria-label="Открыть изображение: Командный спавн"
               >
                 <img
@@ -773,8 +773,8 @@ useEffect(() => {
               <button
                 type="button"
                 className="landing-gallery-card"
-                data-analytics-event="open_gallery"
-                data-cta="gallery-launcher"
+
+
                 aria-label="Открыть изображение: Лаунчер"
               >
                 <img
@@ -843,8 +843,8 @@ useEffect(() => {
           <a
             className="btn btn-secondary-accent"
             href="/shop"
-            data-analytics-event="shop_view_all"
-            data-cta="shop-ticker-view-all"
+
+
           >
             Перейти в магазин
           </a>
@@ -872,8 +872,8 @@ useEffect(() => {
                 <a
                   className="btn primary btn-sm"
                   href="https://discord.gg/UQQK4ykxMa"
-                  data-analytics-event="join_discord"
-                  data-cta="community-discord"
+
+
                   target="_blank"
                   rel="noreferrer"
                 >
@@ -882,7 +882,7 @@ useEffect(() => {
                 <a
                   className="btn btn-sm"
                   href="https://t.me/sv0craft"
-                  data-cta="community-telegram"
+
                   target="_blank"
                   rel="noreferrer"
                 >
@@ -980,16 +980,16 @@ useEffect(() => {
           <a
             className="btn primary btn-lg"
             href="/auth"
-            data-analytics-event="start_play"
-            data-cta="final-start-play"
+
+
           >
             Играть у нас
           </a>
           <a
             className="btn btn-lg"
             href="/downloads"
-            data-analytics-event="download_launcher"
-            data-cta="final-download-launcher"
+
+
           >
             Скачать лаунчер
           </a>

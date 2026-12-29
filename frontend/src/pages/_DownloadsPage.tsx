@@ -100,8 +100,8 @@ function DownloadCard({ title, description, image, alt, recommended, architectur
             className="btn primary downloads-split-button__main"
             href={primaryArchitecture.href}
             download
-            data-analytics-event="download_launcher"
-            data-cta={`downloads-${primaryArchitecture.id}`}
+
+
           >
             Скачать
             <span>{primaryArchitecture.label}</span>
@@ -127,8 +127,8 @@ function DownloadCard({ title, description, image, alt, recommended, architectur
                       key={architecture.id}
                       href={architecture.href}
                       download
-                      data-analytics-event="download_launcher"
-                      data-cta={`downloads-${architecture.id}`}
+
+
                       onClick={() => {
                         setMenuOpen(false)
                       }}

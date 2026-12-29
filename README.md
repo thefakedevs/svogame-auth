@@ -43,7 +43,6 @@ flowchart TB
 
     subgraph frontendC [frontend]
         SPA["React SPA<br/>(Vite build)"]
-        Wiki["VitePress /wiki"]
     end
 
     subgraph backendC [backend · Rust / Axum]
@@ -64,7 +63,6 @@ flowchart TB
     GameServer --> Nginx
 
     Nginx -->|"/"| SPA
-    Nginx -->|"/wiki"| Wiki
     Nginx -->|"/api/*"| API
 
     API --- Workers
@@ -79,13 +77,12 @@ flowchart TB
 
 ### Маршрутизация запросов
 
-nginx — единственный публичный порт. Он раздаёт статику фронтенда, документацию и проксирует всё, что начинается с `/api/`, на бэкенд.
+nginx — единственный публичный порт. Он раздаёт статику фронтенда и проксирует всё, что начинается с `/api/`, на бэкенд.
 
 ```mermaid
 flowchart LR
     Req[Запрос] --> N{nginx}
     N -->|/api/*| B["backend:3000"]
-    N -->|/wiki| W["frontend:80 · /wiki"]
     N -->|/*| F["frontend:80 · SPA"]
 ```
 
@@ -95,7 +92,7 @@ flowchart LR
 |-----------|-----------|
 | **Backend** | Rust 2024, Axum 0.8, Tokio, SeaORM 1.1 (SQLite/Postgres), aws-sdk-s3, JWT (`jwt`/`hmac`), utoipa (OpenAPI), reqwest, image |
 | **Frontend** | React 19, Vite 7, TypeScript, Zustand, TailwindCSS 4, skinview3d + three.js (3D-превью скинов), react-hot-toast |
-| **Docs (wiki)** | VitePress |
+| **Wiki** | Отдельный сервис OtterWiki — https://wiki.svocraft.xyz (репозиторий `thefakedevs/svocraft-wiki`) |
 | **Инфраструктура** | Docker, Docker Compose, nginx, GitHub Actions (публикация образов в GHCR) |
 
 ---
@@ -105,7 +102,7 @@ flowchart LR
 Для запуска понадобятся:
 
 - **Rust** 1.90+ (edition 2024) — для локального бэкенда.
-- **Node.js** 22+ — для фронтенда и документации.
+- **Node.js** 22+ — для фронтенда.
 - **S3-совместимое хранилище** — Тестировалось и работало с RustFS в качестве провайдера S3. Бакет создаётся автоматически при старте, если его нет.
 - **База данных** — SQLite «из коробки» (файл `db.sqlite`) или PostgreSQL для продакшена. Миграции выполняются автоматически при старте бэкенда.
 - **Discord OAuth-приложение** — `client_id`, `client_secret`, redirect URI. Обязательно для входа.
@@ -168,7 +165,6 @@ npm run dev
 ```bash
 npm run backend:dev     # только бэкенд
 npm run frontend:dev    # только фронтенд
-npm run docs:dev        # только VitePress-документация
 cargo test -p auth      # тесты бэкенда
 ```
 
@@ -293,7 +289,6 @@ docker network create svo-server-local
 | **Магазин** | `SHOP_PAYMENT_PROVIDER` (`mock`/`yookassa`/`disabled`), `YOOKASSA_*`, `SHOP_RECEIPTS_ENABLED`, `MYTAX_*` |
 | **Метрики** | `METRICS_INGEST_SECRET`, `METRICS_DISCORD_CHANNEL_ID`, `METRICS_PUBLIC_BASE_URL` |
 | **Почта** | `EMAIL_DELIVERY_ENABLED`, `XYECOC_*` |
-| **Аналитика (frontend)** | `VITE_UMAMI_*` |
 
 Многие интеграции по умолчанию выключены и активируются только при заполнении соответствующих переменных (магазин → `disabled` в release, почта/чеки → `false`, метрики → `503` без секрета).
 
@@ -311,7 +306,7 @@ docker network create svo-server-local
 │   │   ├── services/        # бизнес-логика, воркеры, интеграции, миграции
 │   │   └── util/
 │   └── tests/               # интеграционные тесты
-├── frontend/                # React SPA (Vite) + VitePress docs (/wiki)
+├── frontend/                # React SPA (Vite)
 │   └── src/                 # api/, pages/, components/, store/, routes/
 ├── docs/                    # проектная документация (домены, метрики, дизайн)
 ├── docker-compose.yml       # backend + frontend + nginx

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96" role="img" aria-label="SvoCraft">
+<title>SvoCraft</title>
+<g id="letter-S">
+<path id="S-outline" fill="#ECEFE9" fill-rule="evenodd" d="M48 0H16L0 16V44L16 60H72V72H16L0 96H80L96 80V52L80 36H24V24H48Z"/>
+<g id="ally" transform="translate(56 0)">
+<path id="wing-left" fill="#ECEFE9" fill-rule="evenodd" d="M0 0H20L4 24H0Z"/>
+<path id="slash" fill="#F7A41D" fill-rule="evenodd" d="M24 0H32L16 24H8Z"/>
+<path id="wing-right" fill="#ECEFE9" fill-rule="evenodd" d="M36 0H40V24H20Z"/>
+</g>
+</g>
+</svg>
