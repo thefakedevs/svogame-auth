@@ -526,6 +526,99 @@ async fn push_token_reports_not_found_and_gone_when_invalid_or_expired() {
 
 #[tokio::test]
 #[serial]
+async fn cleanup_retries_failed_objects_and_keeps_recent_checks() {
+    let app = TestApp::spawn().await;
+    let admin = app.issue_user_token("CleanupAdmin", true, &[]).await;
+    let player = app.issue_user_token("CleanupPlayer", false, &[]).await;
+    let token = app.create_service_token(&admin, "littlemice-cleanup").await;
+    let endpoint = app.config.s3.endpoint.as_deref().expect("mock S3");
+    let s3 = common::test_s3_client(endpoint).await;
+    let upload = async |age_days: i64| {
+        let response = app
+            .post_json(
+                "/api/littlemice/checks",
+                &token,
+                serde_json::json!({ "playerUuid": &player.user_id }),
+            )
+            .await;
+        let body: serde_json::Value = response.json().await.expect("create check");
+        let model = littlemice::accept_push(
+            &app.db,
+            &s3,
+            &app.config,
+            extract_push_token(body["pushUrl"].as_str().expect("push URL")),
+            littlemice::PushLittlemicePayload {
+                screenshot_bytes: b"game".to_vec(),
+                screenshot_content_type: "image/png".into(),
+                screenshot2_bytes: Some(b"desktop".to_vec()),
+                screenshot2_content_type: Some("image/png".into()),
+                log_bytes: Some(b"log".to_vec()),
+                log_content_type: Some("text/plain".into()),
+                client_info_text: None,
+            },
+        )
+        .await
+        .expect("upload");
+        let mut active: LittlemiceCheckActiveModel = model.into();
+        active.created_at = Set(chrono::Utc::now() - chrono::Duration::days(age_days));
+        active.update(&app.db).await.expect("set creation date")
+    };
+    let retry = upload(32).await;
+    let expired = upload(31).await;
+    let recent = upload(29).await;
+    let game = retry.screenshot_s3_key.as_deref().unwrap();
+    let desktop = retry.screenshot2_s3_key.as_deref().unwrap();
+    let log = retry.log_s3_key.as_deref().unwrap();
+    let bucket = &app.config.s3.bucket;
+    let exists = async |key: &str| {
+        let response = app
+            .client
+            .get(format!("{endpoint}/{bucket}/{key}"))
+            .send()
+            .await
+            .expect("check object in mock S3");
+        match response.status() {
+            reqwest::StatusCode::OK => true,
+            reqwest::StatusCode::NOT_FOUND => false,
+            other => panic!("unexpected mock S3 response: {other}"),
+        }
+    };
+    let cleanup = async || {
+        littlemice::cleanup_old_checks(&app.db, &s3, &app.config)
+            .await
+            .expect("cleanup")
+    };
+    let lookup = async |id| {
+        LittlemiceCheck::find_by_id(id)
+            .one(&app.db)
+            .await
+            .expect("query check")
+    };
+
+    *app.denied_s3_delete.write().await = Some(format!("{bucket}/{desktop}"));
+    assert_eq!(cleanup().await, 1);
+    assert_eq!(lookup(retry.id).await.as_ref(), Some(&retry));
+    assert!(exists(desktop).await);
+    assert!(!exists(game).await);
+    assert!(!exists(log).await);
+    assert!(lookup(expired.id).await.is_none());
+    assert!(!exists(expired.screenshot_s3_key.as_deref().unwrap()).await);
+    assert!(!exists(expired.screenshot2_s3_key.as_deref().unwrap()).await);
+    assert!(!exists(expired.log_s3_key.as_deref().unwrap()).await);
+
+    *app.denied_s3_delete.write().await = None;
+    assert_eq!(cleanup().await, 1);
+    assert!(!exists(desktop).await);
+    assert!(lookup(retry.id).await.is_none());
+    assert_eq!(cleanup().await, 0);
+    assert_eq!(lookup(recent.id).await.as_ref(), Some(&recent));
+    assert!(exists(recent.screenshot_s3_key.as_deref().unwrap()).await);
+    assert!(exists(recent.screenshot2_s3_key.as_deref().unwrap()).await);
+    assert!(exists(recent.log_s3_key.as_deref().unwrap()).await);
+}
+
+#[tokio::test]
+#[serial]
 async fn expire_due_checks_marks_timeouts_and_cleanup_removes_old_entries() {
     let app = TestApp::spawn().await;
     let admin = app.issue_user_token("LittlemiceAdmin5", true, &[]).await;

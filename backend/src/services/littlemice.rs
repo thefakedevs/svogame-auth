@@ -321,17 +321,50 @@ pub async fn cleanup_old_checks(
         .all(db)
         .await?;
 
-    for item in &items {
-        if let Some(key) = item.screenshot_s3_key.as_deref() {
-            let _ = s3.delete_object().bucket(&config.s3.bucket).key(key).send().await;
+    let mut removed = 0;
+    for item in items {
+        let mut failed = false;
+        for key in [
+            item.screenshot_s3_key.as_deref(),
+            item.screenshot2_s3_key.as_deref(),
+            item.log_s3_key.as_deref(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if let Err(error) = s3
+                .delete_object()
+                .bucket(&config.s3.bucket)
+                .key(key)
+                .send()
+                .await
+            {
+                // A previous cleanup pass may already have removed this object.
+                let code = error.as_service_error().and_then(|e| e.code());
+                if code == Some("NoSuchKey") {
+                    continue;
+                }
+                tracing::warn!(
+                    check_id = %item.id,
+                    %key,
+                    code,
+                    status = error.raw_response().map(|response| response.status().as_u16()),
+                    %error,
+                    "Littlemice object deletion failed, will retry on the next cleanup pass"
+                );
+                failed = true;
+            }
         }
-        if let Some(key) = item.log_s3_key.as_deref() {
-            let _ = s3.delete_object().bucket(&config.s3.bucket).key(key).send().await;
+        // Keep all object keys until deletion succeeds so the next pass can retry.
+        if !failed {
+            removed += LittlemiceCheck::delete_by_id(item.id)
+                .exec(db)
+                .await?
+                .rows_affected;
         }
-        LittlemiceCheck::delete_by_id(item.id).exec(db).await?;
     }
 
-    Ok(items.len() as u64)
+    Ok(removed)
 }
 
 fn validate_push_payload(payload: &PushLittlemicePayload, config: &LittlemiceConfig) -> Result<()> {

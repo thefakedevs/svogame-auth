@@ -28,6 +28,7 @@ pub struct TestApp {
     pub client: Client,
     pub db: DatabaseConnection,
     pub config: AppConfig,
+    pub denied_s3_delete: Arc<RwLock<Option<String>>>,
     _db_path: PathBuf,
     _server_task: tokio::task::JoinHandle<()>,
     _mock_s3_server_task: tokio::task::JoinHandle<()>,
@@ -81,7 +82,8 @@ impl TestApp {
     }
 
     pub async fn spawn_with_shop_config(shop: ShopConfig) -> Self {
-        let (s3_endpoint, mock_s3_server_task) = spawn_mock_s3_server().await;
+        let denied_s3_delete = Arc::new(RwLock::new(None));
+        let (s3_endpoint, mock_s3_server_task) = spawn_mock_s3_server(denied_s3_delete.clone()).await;
         let listener = TcpListener::bind("127.0.0.1:0")
             .await
             .expect("bind test port");
@@ -175,6 +177,7 @@ impl TestApp {
             client: Client::new(),
             db,
             config,
+            denied_s3_delete,
             _db_path: db_path,
             _server_task: server_task,
             _mock_s3_server_task: mock_s3_server_task,
@@ -744,7 +747,9 @@ pub async fn test_s3_client(endpoint: &str) -> aws_sdk_s3::Client {
     aws_sdk_s3::Client::from_conf(config)
 }
 
-async fn spawn_mock_s3_server() -> (String, tokio::task::JoinHandle<()>) {
+async fn spawn_mock_s3_server(
+    denied_delete: Arc<RwLock<Option<String>>>,
+) -> (String, tokio::task::JoinHandle<()>) {
     let storage = Arc::new(RwLock::new(std::collections::HashMap::new()));
     let listener = TcpListener::bind("127.0.0.1:0")
         .await
@@ -757,6 +762,7 @@ async fn spawn_mock_s3_server() -> (String, tokio::task::JoinHandle<()>) {
                 .put(mock_s3_put)
                 .delete(mock_s3_delete),
         )
+        .layer(axum::Extension(denied_delete))
         .layer(axum::extract::DefaultBodyLimit::max(80 * 1024 * 1024))
         .with_state(storage);
 
@@ -810,8 +816,12 @@ async fn mock_s3_delete(
     axum::extract::State(storage): axum::extract::State<
         Arc<RwLock<std::collections::HashMap<String, Vec<u8>>>>,
     >,
+    axum::Extension(denied): axum::Extension<Arc<RwLock<Option<String>>>>,
     axum::extract::Path(path): axum::extract::Path<String>,
 ) -> impl axum::response::IntoResponse {
+    if denied.read().await.as_deref() == Some(path.as_str()) {
+        return StatusCode::FORBIDDEN;
+    }
     storage.write().await.remove(&path);
     StatusCode::NO_CONTENT
 }
