@@ -3,6 +3,10 @@ import toast from 'react-hot-toast'
 import { ApiError, toDisplayError } from '../../api/http'
 import {
   createAdminServiceToken,
+  createReportUploader,
+  listReportUploaders,
+  revokeReportUploader,
+  type ReportUploader,
   deleteAdminSquad,
   deleteAdminUserSkin,
   deleteAdminSquadImage,
@@ -465,6 +469,40 @@ function AdminHome({
 }) {
   const [systemName, setSystemName] = useState('')
   const [tokenModalSecret, setTokenModalSecret] = useState<string | null>(null)
+  const [uploaders, setUploaders] = useState<ReportUploader[] | null>(null)
+  const [changingUploader, setChangingUploader] = useState(false)
+  useEffect(() => {
+    if (tab !== 'tokens') return
+    let active = true
+    setUploaders(null)
+    void listReportUploaders(token).then(items => {
+      if (active) setUploaders(items)
+    }).catch(() => {
+      if (active) toast.error('Не удалось загрузить список токенов реплеев. Обновите страницу.')
+    })
+    return () => { active = false }
+  }, [tab, token])
+
+  const changeUploader = async (owner: string, id?: string) => {
+    if (changingUploader || !uploaders) return
+    const action = id ? 'Отозвать токен загрузки реплеев' : 'Выдать отдельный токен загрузки реплеев'
+    if (!window.confirm(`${action} для ${owner}?`)) return
+    setChangingUploader(true)
+    try {
+      if (id) {
+        await revokeReportUploader(token, id)
+        setUploaders(items => items?.filter(item => item.id !== id) ?? null)
+      } else {
+        const { plaintextToken, ...item } = await createReportUploader(token, owner)
+        setUploaders(items => items ? [item, ...items] : null)
+        setTokenModalSecret(plaintextToken)
+      }
+    } catch (cause) {
+      toast.error(toDisplayError(cause, 'Проверьте список токенов реплеев после обновления страницы.'))
+    } finally {
+      setChangingUploader(false)
+    }
+  }
   const [overviewStats, setOverviewStats] = useState<{
     usersTotal: number
     squadsTotal: number
@@ -836,7 +874,20 @@ function AdminHome({
                   <AdminLink className="btn btn-sm" href={adminTokenAuditPath(tokenItem.id)}>
                     Аудит
                   </AdminLink>
+                  {tokenItem.isActive && <button type="button" className="btn btn-sm"
+                    disabled={changingUploader || !uploaders}
+                    onClick={() => void changeUploader(tokenItem.systemName)}>
+                    Выдать токен для реплеев
+                  </button>}
                 </div>
+                {uploaders?.filter(item => item.isActive && item.ownerSystemName === tokenItem.systemName)
+                  .map(item => (
+                    <div className="admin-token-actions" key={item.id}>
+                      <small>Реплеи · {item.id.slice(0, 8)} · {new Date(item.createdAt).toLocaleString('ru-RU')}</small>
+                      <button type="button" className="btn btn-sm danger" disabled={changingUploader}
+                        onClick={() => void changeUploader(item.ownerSystemName, item.id)}>Отозвать токен реплеев</button>
+                    </div>
+                  ))}
               </article>
             ))}
           </div>
@@ -854,7 +905,7 @@ function AdminHome({
       {tokenModalSecret ? (
         <div className="admin-token-modal-backdrop" role="dialog" aria-modal="true" aria-label="Новый сервисный токен">
           <div className="card admin-token-modal">
-            <h3 className="card-title">Ваш сервисный токен</h3>
+            <h3 className="card-title">{tokenModalSecret.startsWith('svca_') ? 'Токен для загрузки реплеев' : 'Ваш сервисный токен'}</h3>
             <p className="card-text">Вы увидите его только в этом окне. Сохраните значение сейчас.</p>
             <div className="admin-token-modal-row">
               <input className="ui-input admin-token-modal-input" value={tokenModalSecret} disabled />

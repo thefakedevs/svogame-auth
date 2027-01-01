@@ -543,6 +543,35 @@ export function listAdminServiceTokens(token: string): Promise<ServiceTokenRespo
   })
 }
 
+export interface ReportUploader {
+  id: string
+  ownerSystemName: string
+  isActive: boolean
+  createdAt: string
+}
+
+const uploaderPath = '/api/admin/report-archive-uploaders'
+
+export function listReportUploaders(token: string) {
+  return request<ReportUploader[]>(uploaderPath, { headers: authHeaders(token) })
+}
+
+export function createReportUploader(token: string, ownerSystemName: string) {
+  return request<ReportUploader & { plaintextToken: string }>(uploaderPath, {
+    method: 'POST',
+    headers: authHeaders(token, { 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ ownerSystemName, description: 'Flashback Game' }),
+  })
+}
+
+export function revokeReportUploader(token: string, id: string) {
+  return request<ReportUploader>(`${uploaderPath}/${encodeURIComponent(id)}/revoke`, {
+    method: 'POST',
+    headers: authHeaders(token, { 'Content-Type': 'application/json' }),
+    body: JSON.stringify({}),
+  })
+}
+
 export function createAdminServiceToken(
   token: string,
   payload: CreateServiceTokenRequest,
