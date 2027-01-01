@@ -1,0 +1,108 @@
+{
+  "schema": "stage-6-evidence-v1",
+  "date": "2027-01-01",
+  "production_used": false,
+  "checks": [
+    {
+      "command": "cargo test --workspace",
+      "result": "163 passed; 0 failed; 11 ignored",
+      "log": "workspace.log",
+      "sha256": "9f1c43dc376c2d28ddf11f6ac97c028baecb89916dddb04dac1363e19aaa54b2"
+    },
+    {
+      "command": "cargo test --test stage6_live -- --ignored --nocapture",
+      "result": "4 passed; 0 failed (archive, directory, history, lifecycle; before provision tests were split out for explicit invocation)",
+      "log": "live-suite.log",
+      "sha256": "46a5c307b3cc5b1b6a14dc5dd891eb5d0cad5c7dbeec687d6a3ad9026371c9b2"
+    },
+    {
+      "command": "cargo test --test report_flows report_stage6_b6::stage6_b6_real_fixture_through_mock_backed_app_apis -- --ignored --exact --nocapture",
+      "result": "1 passed; 0 failed",
+      "log": "b6-mock.log",
+      "sha256": "db0a749767cb41be2af84ce768570ce25a7f939db02c1c23a77e6abea4d23907"
+    },
+    {
+      "command": "cargo test --test stage6_live provision::provision_shared_credentials -- --ignored --exact --nocapture",
+      "result": "1 passed; 0 failed",
+      "log": "provision.log",
+      "sha256": "ccba85427ea038a3303b88549eeecd7cfa3093d2da144312adfb63286f910987"
+    },
+    {
+      "command": "cargo build --workspace",
+      "result": "success",
+      "log": "cargo-build.log",
+      "sha256": "26ab16d9ac1bbcbfdce9477a5caa05c371b619d7f5bb5bf6643b677f3bf0a384"
+    },
+    {
+      "command": "npm test (frontend)",
+      "result": "85 passed; 0 failed",
+      "log": "frontend-tests.log",
+      "sha256": "b3b907624316063a2c66fbc1e20e0110179b3af832d97e0c2a4966ad163eee13"
+    },
+    {
+      "command": "node ../node_modules/vite/bin/vite.js build (frontend)",
+      "result": "success; 488 modules",
+      "log": "frontend-build.log",
+      "sha256": "b54ef1b82acaf5d3fa821ff7b23d19d06d42378fceb167ecc82aa913aa42b2ae"
+    },
+    {
+      "command": "python proxy/build.py --velocity4 --stage6-archive (SVO_STAGE6_MODE=live)",
+      "result": "PASS mode=live requests=3; downloaded SHA-256 matched; objectCount=1",
+      "log": "live-game-driver.log",
+      "sha256": "c22bdb996fe5a5afb4d05ba0291f08f37313ca5b570fb9fd4936ecc1483efa5e",
+      "verification": "live-driver-verification.json",
+      "verificationSha256": "4e0b19189f1e020d2eacd8b4c5df702031a97b9c1365872e87ef18a4232ffb90"
+    },
+    {
+      "command": "one-off browser data repair script (removed after completion)",
+      "result": "9 existing PNG repaired; separate proof report with 2 independent LM checks; 11 distinct PNG hashes; authorized GET/MIME/decode and ordinary 403 passed; ZIP repaired",
+      "log": "browser-data-repair.log",
+      "sha256": "fb40613d5ba3e539d38f87fab1aa5a95b17f020fb749c5267ad464cb1afe3dfb",
+      "verification": "browser-data-verification.json",
+      "verificationSha256": "df59962d9adef97448bf42ea9c4de5aa5af77116e1f4422d8c2525b8e768fa51"
+    },
+    {
+      "command": "cargo test --test stage6_live recovery::real_lm_expiry_and_idempotent_archive_retry -- --ignored --exact --nocapture",
+      "result": "PASS; real expiry worker failed_timeout/push_timeout; card/list match; identical retry 200 READY; PROCESSING retry 409; binding and objectCount unchanged",
+      "log": "recovery-test.log",
+      "sha256": "b2b74a16a50dfec2ed8bd8a551fc2c58f9e52950158d50a9a9a9d36ac7a348e8",
+      "verification": "recovery-verification.json",
+      "verificationSha256": "f060acaefeec828967bb8a9a08c51e50a61e2d446c5199cdd709e0a074c38b43"
+    }
+  ],
+  "additional_successful_commands": [
+    "node node_modules/typescript/bin/tsc -p tsconfig.app.json --noEmit (exit 0)",
+    "node node_modules/eslint/bin/eslint.js . (exit 0)",
+    "rustfmt --edition 2024 --check --config skip_children=true for changed Rust files (exit 0)",
+    "git diff --check (exit 0; only LF/CRLF notices)"
+  ],
+  "persistent_stand": {
+    "url": "http://127.0.0.1:63379",
+    "health": 200,
+    "adminList": 200,
+    "navigationDocumented": true,
+    "liveGameDriver": "PASS mode=live requests=3; downloaded SHA-256 matched; objectCount=1",
+    "browserDataRepair": "PASS; 9 existing PNG + ZIP repaired; proof report 00000100-6000-4000-8000-1a2b3c4d5e6f; negative 00000099-6000-4000-8000-1a2b3c4d5e6f",
+    "recovery": "PASS; report 4dbcc9d3-e2ac-4a71-b3c0-a607402f9bfa; real expiry worker and idempotent retry; common b62ba988 unchanged",
+    "processIntent": "kept running for B/C; not a completed test"
+  },
+  "ignored_in_default_workspace": [
+    "libertybans_live::reads_both_histories_through_superuser_api (separate pre-existing opt-in)",
+    "integrated metrics capture (separate pre-existing opt-in)",
+    "report_stage6_b6::stage6_b6_real_fixture_through_mock_backed_app_apis (separate run: PASS)",
+    "stage6_live::archive::real_b6_multipart_races_and_lost_response (separate run: PASS)",
+    "stage6_live::directory::real_postgres_directory_filters_and_navigation (separate run: PASS)",
+    "stage6_live::history::real_history_is_read_only_empty_and_independent (separate run: PASS)",
+    "stage6_live::lifecycle::lifecycle_aborts_only_incomplete_multipart (separate run: PASS)",
+    "stage6_live::provision::provision_shared_credentials (separate run: PASS)",
+    "stage6_live::provision::serve_shared_stand (persistent; health/admin/OpenAPI verified)",
+    "stage6_live::browser_proof::separate_report_has_two_independent_readable_lm_checks (current data created by repair script: PASS; fresh-database opt-in not run)",
+    "stage6_live::recovery::real_lm_expiry_and_idempotent_archive_retry (separate one-off database run: PASS)"
+  ],
+  "limitations": [
+    "A+B+C common Minecraft/Velocity/LM/browser run has not started. B playback and C automated checks are independent and do not substitute for it.",
+    "Common real player /report input, Redis capture, common downloaded-archive playback and production deployment have not been performed.",
+    "Lifecycle used the documented test-only RUSTFS_ILM_DEBUG_DAY_SECS=2 and a one-second stale cleanup interval. Exact 86400-second waiting was not tested.",
+    "Default workspace ignores are not failures; each stage-6 opt-in result is listed separately above."
+  ]
+}

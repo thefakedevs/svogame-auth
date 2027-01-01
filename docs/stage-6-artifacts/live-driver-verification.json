@@ -1,0 +1,25 @@
+{
+  "schema": "stage-6-live-driver-verification-v1",
+  "date": "2027-01-01",
+  "driver": "svo-game/neoforge-1.21.1 proxy/build.py --velocity4 --stage6-archive",
+  "mode": "live",
+  "client": "real OkHttpReportArchiveClient",
+  "reportCreation": "A created the fixed B6 report through POST /api/reports with stage6-shared-owner; this is not real player /report input",
+  "requests": ["PROCESSING", "ZIP PUT", "identical ZIP PUT"],
+  "driverResult": "PASS mode=live requests=3",
+  "reportId": "f350662d-1771-464e-81ef-83c9ad7e0d80",
+  "matchId": "89091488-8eb7-426c-b844-5073d12aefed",
+  "recordingId": "fae51006-bf1e-4f06-9b17-51fd6e460d0a",
+  "recordTick": 1,
+  "downloadStatus": 200,
+  "downloadedBytes": 155686,
+  "downloadedSha256": "68939ae1b27f481068a0797367a2b173743f0dba57f8ad32332b2e3fef33dc38",
+  "objectCount": 1,
+  "compactArchive": {
+    "status": "READY",
+    "ready": true,
+    "sizeBytes": 155686
+  },
+  "commonRealPlayerReport": "NOT TESTED",
+  "productionUsed": false
+}

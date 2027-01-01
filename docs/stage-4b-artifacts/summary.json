@@ -1,0 +1,70 @@
+{
+  "status": "PASS",
+  "scope": "stage-4b-5-checks.md section A only",
+  "checks": [
+    {
+      "command": "cargo test --test report_flows report_archive_flows:: -- --test-threads=1",
+      "environment": "standard",
+      "result": "10 passed; 0 failed",
+      "seconds": 14.72,
+      "log": "archive-standard.log",
+      "sha256": "7b310071bf2ea9e511757827d6e383285fa6b991e57c73416951c2442390ccc1"
+    },
+    {
+      "command": "cargo test --test report_flows report_archive_flows:: -- --test-threads=1",
+      "environment": {
+        "AWS_REQUEST_CHECKSUM_CALCULATION": "WHEN_REQUIRED",
+        "AWS_MAX_ATTEMPTS": "1",
+        "AWS_EC2_METADATA_DISABLED": "true"
+      },
+      "result": "10 passed; 0 failed",
+      "seconds": 13.35,
+      "log": "archive-diagnostic.log",
+      "sha256": "21a22dda32ef9e64915482b6b1f5f05b2f6bad12d1f48d28acda2c00b8db7ba1"
+    },
+    {
+      "command": "cargo test --test report_flows",
+      "environment": "standard",
+      "result": "22 passed; 0 failed",
+      "seconds": 25.41,
+      "log": "report-flows-standard.log",
+      "sha256": "47283b4621f74f2e77b8a7866f7f6edf6220e5e1a3120f96549aef501de67a61"
+    },
+    {
+      "command": "cargo test --workspace",
+      "environment": "standard",
+      "result": "73 passed; 0 failed; doc-tests 0",
+      "seconds": 45.91,
+      "log": "workspace-standard.log",
+      "sha256": "95756d693ba67763b8db254edd0003438913a11a73c9c04d8d0b5b43d9c8b8ce"
+    },
+    {
+      "command": "cargo build --workspace",
+      "environment": "standard",
+      "result": "success",
+      "seconds": 0.62
+    }
+  ],
+  "protocol": {
+    "standard_crc32_validated": true,
+    "diagnostic_checksum_present": false,
+    "empty_put_412_raw_status": 412,
+    "empty_put_412_service_code_present": false,
+    "empty_get_404_raw_status": 404,
+    "repeat_verified_by_length_and_sha256": true,
+    "first_get_independent_of_repeat": true,
+    "missing_object_restore_verified": true,
+    "mismatch_returns_409_and_preserves_winner": true
+  },
+  "limitations": [
+    "Isolated SQLite and mock S3 only; no live PostgreSQL, RustFS, browser, game server or production deployment.",
+    "WHEN_REQUIRED was set only for the diagnostic process, not globally or in production.",
+    "Global cargo fmt check reports pre-existing diffs in unrelated files; rustfmt check passes for changed files."
+  ],
+  "cleanup": {
+    "owned_test_processes_stopped": [36840, 15332, 25536],
+    "cargo_or_report_flows_processes_remaining": false,
+    "dev_server_started": false,
+    "deployment_performed": false
+  }
+}
