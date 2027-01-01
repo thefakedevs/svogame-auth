@@ -1,5 +1,11 @@
 export type ApiErrorKind = 'http' | 'network' | 'parse'
 
+export function isAbortError(error: unknown): boolean {
+  if (error instanceof ApiError) return isAbortError(error.details)
+  if (typeof error !== 'object' || error === null || !('name' in error)) return false
+  return error.name === 'AbortError'
+}
+
 export class ApiError extends Error {
   public readonly kind: ApiErrorKind
   public readonly status: number
@@ -64,14 +70,16 @@ async function readResponseBody(response: Response): Promise<unknown> {
   if (contentType.includes('application/json')) {
     try {
       return await response.json()
-    } catch {
+    } catch (error) {
+      if (isAbortError(error)) throw error
       return null
     }
   }
 
   try {
     return await response.text()
-  } catch {
+  } catch (error) {
+    if (isAbortError(error)) throw error
     return null
   }
 }
@@ -104,6 +112,7 @@ export async function request<T>(input: string, options: RequestOptions = {}): P
       headers,
     })
   } catch (error) {
+    if (isAbortError(error)) throw error
     throw new ApiError({
       kind: 'network',
       message: 'Не удалось связаться с сервером. Проверьте подключение и попробуйте еще раз.',
@@ -139,6 +148,7 @@ export async function requestBlob(input: string, options: RequestInit = {}): Pro
   try {
     response = await fetch(input, options)
   } catch (error) {
+    if (isAbortError(error)) throw error
     throw new ApiError({
       kind: 'network',
       message: 'Не удалось связаться с сервером. Проверьте подключение и попробуйте еще раз.',
@@ -158,6 +168,71 @@ export async function requestBlob(input: string, options: RequestInit = {}): Pro
   }
 
   return response.blob()
+}
+
+export interface RequestProgress {
+  loaded: number
+  total: number | null
+}
+
+export async function requestBlobWithProgress(
+  input: string,
+  options: RequestInit & { onProgress?: (progress: RequestProgress) => void } = {},
+): Promise<Blob> {
+  const { onProgress, ...init } = options
+  let response: Response
+  try {
+    response = await fetch(input, init)
+  } catch (error) {
+    if (isAbortError(error)) throw error
+    throw new ApiError({
+      kind: 'network',
+      message: 'Не удалось связаться с сервером. Проверьте подключение и попробуйте еще раз.',
+      details: error,
+    })
+  }
+
+  if (!response.ok) {
+    const body = await readResponseBody(response)
+    throw new ApiError({
+      kind: 'http',
+      status: response.status,
+      statusText: response.statusText,
+      message: extractErrorMessage(body) ?? buildFallbackMessage(response.status, response.statusText),
+      details: body,
+    })
+  }
+
+  const contentLength = response.headers.get('content-length')
+  const parsedTotal = contentLength == null ? null : Number.parseInt(contentLength, 10)
+  const total = parsedTotal != null && Number.isFinite(parsedTotal) && parsedTotal >= 0 ? parsedTotal : null
+  const contentType = response.headers.get('content-type') ?? 'application/octet-stream'
+  onProgress?.({ loaded: 0, total })
+
+  if (!response.body) {
+    const blob = await response.blob()
+    onProgress?.({ loaded: blob.size, total: total ?? blob.size })
+    return blob
+  }
+
+  const reader = response.body.getReader()
+  const chunks: Uint8Array[] = []
+  let loaded = 0
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (!value) continue
+      chunks.push(value)
+      loaded += value.byteLength
+      onProgress?.({ loaded, total })
+    }
+  } catch (error) {
+    void reader.cancel().catch(() => undefined)
+    throw error
+  }
+
+  return new Blob(chunks as BlobPart[], { type: contentType })
 }
 
 export async function requestNullable<T>(input: string, options: RequestOptions = {}): Promise<T | null> {

@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { getAdminUser, type AdminUserResponse } from '../../api/admin'
 import {
-  getAdminLittlemiceBinaryContent,
   getAdminLittlemiceCheck,
   getAdminLittlemiceTextContent,
   listAdminUserLittlemiceChecks,
@@ -15,6 +14,7 @@ import AppPortal from '../../shared/ui/portal/AppPortal'
 import ErrorState from '../ErrorState'
 import LoadingState from '../LoadingState'
 import AdminLink from './AdminLink'
+import useAuthorizedImageUrl from './useAuthorizedImageUrl'
 
 const PAGE_SIZE = 20
 
@@ -482,39 +482,6 @@ function ClientInfoHumanView({ text }: { text: string }) {
       </section>
     </div>
   )
-}
-
-function useAuthorizedImageUrl(token: string, url: string | null) {
-  const [loadedImage, setLoadedImage] = useState<{ sourceUrl: string; objectUrl: string } | null>(null)
-  const [loadError, setLoadError] = useState<{ sourceUrl: string; message: string } | null>(null)
-
-  useEffect(() => {
-    if (!url) return
-
-    let cancelled = false
-    let nextObjectUrl: string | null = null
-    const run = async () => {
-      try {
-        const blob = await getAdminLittlemiceBinaryContent(token, url)
-        if (cancelled) return
-        nextObjectUrl = URL.createObjectURL(blob)
-        setLoadedImage({ sourceUrl: url, objectUrl: nextObjectUrl })
-        setLoadError(null)
-      } catch (cause) {
-        if (!cancelled) setLoadError({ sourceUrl: url, message: toDisplayError(cause, 'Не удалось загрузить изображение.') })
-      }
-    }
-    void run()
-    return () => {
-      cancelled = true
-      if (nextObjectUrl) URL.revokeObjectURL(nextObjectUrl)
-    }
-  }, [token, url])
-
-  return {
-    objectUrl: url && loadedImage?.sourceUrl === url ? loadedImage.objectUrl : null,
-    error: url && loadError?.sourceUrl === url ? loadError.message : '',
-  }
 }
 
 function ScreenshotPanel({

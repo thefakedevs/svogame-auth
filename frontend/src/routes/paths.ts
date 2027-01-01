@@ -14,6 +14,7 @@ export const paths = {
   downloads: '/downloads',
   contacts: '/contacts',
   admin: '/admin',
+  adminReports: '/admin/reports',
   token: '/token',
   uiKit: '/ui-kit',
   legal: '/legal',
@@ -29,6 +30,14 @@ export const paths = {
 export const WIKI_URL = 'https://wiki.svocraft.xyz/'
 
 export type AppPath = (typeof paths)[keyof typeof paths]
+
+export function adminReportsPath() {
+  return paths.adminReports
+}
+
+export function adminReportPath(reportId: string) {
+  return `${paths.adminReports}/${encodeURIComponent(reportId)}`
+}
 
 export function adminUserPath(userId: string) {
   return `${paths.admin}/users/${encodeURIComponent(userId)}`

@@ -32,7 +32,7 @@ import {
 } from '../../api/admin'
 import type { SquadMemberResponse } from '../../api/squads'
 import { buildSkinUrl, type SkinModel } from '../../api/skins'
-import { adminLittlemicePath, adminSquadPath, adminTokenAuditPath, adminUserPath, paths } from '../../routes/paths'
+import { adminLittlemicePath, adminReportsPath, adminSquadPath, adminTokenAuditPath, adminUserPath, paths } from '../../routes/paths'
 import { pushUrl, usePathname } from '../../shared/navigation/history'
 import { getAuthToken } from '../../shared/session/auth-session'
 import { useQuery } from '../../util/query'
@@ -43,6 +43,7 @@ import AdminLootboxesPanel from './AdminLootboxesPanel'
 import AdminLootboxView from './AdminLootboxView'
 import AdminLittlemiceTimelineView from './AdminLittlemiceTimelineView'
 import AdminReferralCampaignsPanel from './AdminReferralCampaignsPanel'
+import AdminReportsView from './reports/AdminReportsView'
 import AdminShopPanel from './AdminShopPanel'
 import AdminShopProductView from './AdminShopProductView'
 import AdminSquadProfile from './AdminSquadProfile'
@@ -57,6 +58,8 @@ import './AdminPage.css'
 
 type AdminRoute =
   | { type: 'home' }
+  | { type: 'reports' }
+  | { type: 'report'; reportId: string }
   | { type: 'user'; userId: string }
   | { type: 'squad'; squadId: string }
   | { type: 'tokenAudit'; tokenId: string }
@@ -103,6 +106,11 @@ function appendVersion(url: string, version: number) {
 }
 
 function parseRoute(pathname: string): AdminRoute {
+  if (pathname === adminReportsPath()) return { type: 'reports' }
+
+  const reportMatch = pathname.match(/^\/admin\/reports\/([^/]+)$/)
+  if (reportMatch) return { type: 'report', reportId: decodeURIComponent(reportMatch[1]) }
+
   const userMatch = pathname.match(/^\/admin\/users\/([^/]+)$/)
   if (userMatch) return { type: 'user', userId: decodeURIComponent(userMatch[1]) }
 
@@ -323,6 +331,14 @@ export default function AdminPage() {
         onTokensChange={setTokens}
       />
     )
+  }
+
+  if (route.type === 'reports') {
+    return <AdminReportsView token={token!} />
+  }
+
+  if (route.type === 'report') {
+    return <AdminReportsView token={token!} reportId={route.reportId} />
   }
 
   if (route.type === 'user') {
@@ -573,6 +589,7 @@ function AdminHome({
           <AdminLink href={adminHomeTabPath('lootboxes')} replace className={`admin-tab ${tab === 'lootboxes' ? 'is-active' : ''}`}>Лутбоксы</AdminLink>
           <AdminLink href={adminHomeTabPath('referrals')} replace className={`admin-tab ${tab === 'referrals' ? 'is-active' : ''}`}>Рефералки</AdminLink>
           <AdminLink href={adminLittlemicePath()} className="admin-tab">Littlemice</AdminLink>
+          <AdminLink href={adminReportsPath()} className="admin-tab">Репорты</AdminLink>
           <AdminLink href={adminHomeTabPath('tokens')} replace className={`admin-tab ${tab === 'tokens' ? 'is-active' : ''}`}>Сервисные токены</AdminLink>
         </nav>
       </section>

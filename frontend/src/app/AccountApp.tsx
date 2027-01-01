@@ -169,11 +169,11 @@ function HomeShell() {
   )
 }
 
-function AdminShell() {
+function AdminShell({ reports = false }: { reports?: boolean }) {
   return (
     <>
       <div className="ui-kit-vhs" aria-hidden />
-      <div className="ui-kit-page app-shell">
+      <div className={`ui-kit-page app-shell ${reports ? 'admin-reports-shell' : ''}`}>
         <AppHeader pageTitle="Админка" />
         <AdminPage />
       </div>
@@ -238,6 +238,8 @@ function adminRouteForPath(
   pathname: string,
 ):
   | { type: 'home' }
+  | { type: 'reports' }
+  | { type: 'report'; reportId: string }
   | { type: 'user'; userId: string }
   | { type: 'squad'; squadId: string }
   | { type: 'tokenAudit'; tokenId: string }
@@ -250,6 +252,15 @@ function adminRouteForPath(
   | null {
   if (pathname === paths.admin) {
     return { type: 'home' }
+  }
+
+  if (pathname === paths.adminReports) {
+    return { type: 'reports' }
+  }
+
+  const reportMatch = pathname.match(/^\/admin\/reports\/([^/]+)$/)
+  if (reportMatch) {
+    return { type: 'report', reportId: decodeURIComponent(reportMatch[1]) }
   }
 
   const userMatch = pathname.match(/^\/admin\/users\/([^/]+)$/)
@@ -332,7 +343,7 @@ export default function AccountApp() {
   if (referralRedirectUrl) {
     page = null
   } else if (adminRoute) {
-    page = <AdminShell />
+    page = <AdminShell reports={adminRoute.type === 'reports' || adminRoute.type === 'report'} />
   } else if (isLegalPath(pathname)) {
     page = <LegalShell pathname={pathname} />
   } else switch (pathname) {

@@ -96,8 +96,9 @@ export function getAdminLittlemiceTextContent(token: string, url: string): Promi
   })
 }
 
-export function getAdminLittlemiceBinaryContent(token: string, url: string): Promise<Blob> {
+export function getAdminLittlemiceBinaryContent(token: string, url: string, signal?: AbortSignal): Promise<Blob> {
   return requestBlob(url, {
     headers: authHeaders(token),
+    signal,
   })
 }
