@@ -3,6 +3,10 @@ pub mod email;
 pub mod handlers;
 pub mod littlemice;
 pub mod referrals;
+pub mod report_archive_uploaders;
+pub mod report_archives;
+pub mod report_checks;
+pub mod reports;
 pub mod service_tokens;
 pub mod skins;
 pub mod squads;
@@ -63,10 +67,21 @@ pub fn router() -> Router<crate::app::state::SharedAppState> {
             "/api/admin/users/{user_id}/revoke-superuser",
             post(handlers::revoke_superuser),
         )
+        .route("/api/admin/reports", get(reports::list_reports))
+        .route("/api/admin/reports/{report_id}", get(reports::get_report))
         .route(
-            "/api/admin/littlemice/checks",
-            get(littlemice::list_checks),
+            "/api/admin/reports/{report_id}/history",
+            get(reports::get_report_history),
         )
+        .route(
+            "/api/admin/reports/{report_id}/navigation",
+            get(reports::get_report_navigation),
+        )
+        .route(
+            "/api/admin/reports/{report_id}/archive",
+            get(report_archives::download_archive),
+        )
+        .route("/api/admin/littlemice/checks", get(littlemice::list_checks))
         .route(
             "/api/admin/littlemice/checks/{check_id}",
             get(littlemice::get_check),
@@ -86,6 +101,19 @@ pub fn router() -> Router<crate::app::state::SharedAppState> {
         .route(
             "/api/admin/users/{player_uuid}/littlemice-checks",
             get(littlemice::list_checks_by_player),
+        )
+        .route(
+            "/api/admin/report-archive-uploaders",
+            get(report_archive_uploaders::list_uploaders)
+                .post(report_archive_uploaders::create_uploader),
+        )
+        .route(
+            "/api/admin/report-archive-uploaders/{uploader_id}/rotate",
+            post(report_archive_uploaders::rotate_uploader),
+        )
+        .route(
+            "/api/admin/report-archive-uploaders/{uploader_id}/revoke",
+            post(report_archive_uploaders::revoke_uploader),
         )
         .route(
             "/api/admin/service-tokens",

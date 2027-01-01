@@ -13,12 +13,15 @@ use auth::entities::{
     InventoryOperationColumn, Squad, User, WalletTransaction, WalletTransactionColumn,
 };
 use auth::services::db::{connect_db, run_migrations};
+use auth::services::libertybans::LibertyBansHistoryProvider;
 use auth::services::ownership::catalog::ensure_system_assets;
-use aws_credential_types::Credentials;
+use auth::services::site_accounts::SiteAccountResolver;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64_STANDARD};
 use reqwest::Client;
 use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, PaginatorTrait, QueryFilter};
+use sha2::{Digest, Sha256};
 use tokio::net::TcpListener;
 use tokio::sync::RwLock;
 use uuid::Uuid;
@@ -78,6 +81,41 @@ impl TestApp {
     }
 
     pub async fn spawn_with_shop_config(shop: ShopConfig) -> Self {
+        Self::spawn_with_shop_config_and_providers(shop, None, None).await
+    }
+
+    pub async fn spawn_with_libertybans_provider(
+        provider: Arc<dyn LibertyBansHistoryProvider>,
+    ) -> Self {
+        Self::spawn_with_report_providers(Some(provider), None).await
+    }
+
+    pub async fn spawn_with_site_account_resolver(resolver: Arc<dyn SiteAccountResolver>) -> Self {
+        Self::spawn_with_report_providers(None, Some(resolver)).await
+    }
+
+    pub async fn spawn_with_report_providers(
+        libertybans: Option<Arc<dyn LibertyBansHistoryProvider>>,
+        site_accounts: Option<Arc<dyn SiteAccountResolver>>,
+    ) -> Self {
+        Self::spawn_with_shop_config_and_providers(
+            ShopConfig {
+                payment_provider: ShopPaymentProviderKind::Mock,
+                yookassa: None,
+                pending_payment_ttl_seconds: 900,
+                reconciliation_interval_seconds: 30,
+            },
+            libertybans,
+            site_accounts,
+        )
+        .await
+    }
+
+    async fn spawn_with_shop_config_and_providers(
+        shop: ShopConfig,
+        libertybans: Option<Arc<dyn LibertyBansHistoryProvider>>,
+        site_accounts: Option<Arc<dyn SiteAccountResolver>>,
+    ) -> Self {
         let (s3_endpoint, mock_s3_server_task) = spawn_mock_s3_server().await;
         let listener = TcpListener::bind("127.0.0.1:0")
             .await
@@ -156,11 +194,20 @@ impl TestApp {
             gamervii_compat: None,
         };
 
-        let state: SharedAppState = Arc::new(RwLock::new(AppState::new(
+        let app_state = AppState::new(
             config.clone(),
             db.clone(),
             test_s3_client(&s3_endpoint).await,
-        )));
+        );
+        let app_state = match libertybans {
+            Some(provider) => app_state.with_libertybans_provider(provider),
+            None => app_state,
+        };
+        let app_state = match site_accounts {
+            Some(resolver) => app_state.with_site_account_resolver(resolver),
+            None => app_state,
+        };
+        let state: SharedAppState = Arc::new(RwLock::new(app_state));
         let app = build_router(state);
         let server_task = tokio::spawn(async move {
             if let Err(error) = axum::serve(listener, app.into_make_service()).await {
@@ -203,6 +250,39 @@ impl TestApp {
         assert!(
             response.status().is_success(),
             "issue token failed: {}",
+            response.text().await.unwrap_or_default()
+        );
+        let body: serde_json::Value = response.json().await.expect("issue token json");
+        IssuedUser {
+            user_id: body["userId"].as_str().expect("userId").to_string(),
+            access_token: body["accessToken"]
+                .as_str()
+                .expect("accessToken")
+                .to_string(),
+        }
+    }
+
+    pub async fn issue_user_token_with_id(
+        &self,
+        username: &str,
+        user_id: &str,
+        avatar_url: Option<&str>,
+    ) -> IssuedUser {
+        let response = self
+            .post_without_auth(
+                "/api/test/issue-token",
+                serde_json::json!({
+                    "username": username,
+                    "userId": user_id,
+                    "avatarUrl": avatar_url,
+                    "isSuperuser": false,
+                    "restrictions": [],
+                }),
+            )
+            .await;
+        assert!(
+            response.status().is_success(),
+            "issue token with ID failed: {}",
             response.text().await.unwrap_or_default()
         );
         let body: serde_json::Value = response.json().await.expect("issue token json");
@@ -640,7 +720,66 @@ impl TestApp {
             .await
     }
 
-    async fn send_with_retry(
+    pub async fn fail_s3_put(&self) {
+        self.mock_s3_control("/__mock/fail-put").await;
+    }
+
+    pub async fn fail_s3_get(&self) {
+        self.mock_s3_control("/__mock/fail-get").await;
+    }
+
+    pub async fn reset_s3_failures(&self) {
+        self.mock_s3_control("/__mock/reset-failures").await;
+    }
+
+    pub async fn s3_keys(&self) -> Vec<String> {
+        let endpoint = self.config.s3.endpoint.as_deref().expect("s3 endpoint");
+        let response = self
+            .client
+            .get(format!("{endpoint}/__mock/objects"))
+            .send()
+            .await
+            .expect("list mock S3 objects");
+        assert!(response.status().is_success());
+        response.json().await.expect("mock S3 keys")
+    }
+
+    pub async fn s3_stats(&self) -> serde_json::Value {
+        let endpoint = self.config.s3.endpoint.as_deref().expect("s3 endpoint");
+        let response = self
+            .client
+            .get(format!("{endpoint}/__mock/stats"))
+            .send()
+            .await
+            .expect("mock S3 stats");
+        assert!(response.status().is_success());
+        response.json().await.expect("mock S3 stats JSON")
+    }
+
+    pub async fn delete_s3_object(&self, key: &str) {
+        let endpoint = self.config.s3.endpoint.as_deref().expect("s3 endpoint");
+        let client = test_s3_client(endpoint).await;
+        client
+            .delete_object()
+            .bucket(&self.config.s3.bucket)
+            .key(key)
+            .send()
+            .await
+            .expect("delete mock S3 object");
+    }
+
+    async fn mock_s3_control(&self, path: &str) {
+        let endpoint = self.config.s3.endpoint.as_deref().expect("s3 endpoint");
+        let response = self
+            .client
+            .post(format!("{endpoint}{path}"))
+            .send()
+            .await
+            .expect("mock S3 control");
+        assert!(response.status().is_success());
+    }
+
+    pub(crate) async fn send_with_retry(
         &self,
         make_request: impl Fn() -> reqwest::RequestBuilder,
     ) -> reqwest::Response {
@@ -726,35 +865,60 @@ fn build_multipart_body(boundary: &str, parts: &[MultipartPart]) -> Vec<u8> {
 }
 
 pub async fn test_s3_client(endpoint: &str) -> aws_sdk_s3::Client {
-    let credentials = Credentials::new("test", "test", None, None, "tests");
-    let shared_config = aws_config::defaults(aws_config::BehaviorVersion::latest())
-        .credentials_provider(credentials)
-        .region(aws_config::Region::new("us-east-1"))
-        .load()
-        .await;
-
-    let config = aws_sdk_s3::config::Builder::from(&shared_config)
-        .force_path_style(true)
-        .endpoint_url(endpoint)
-        .build();
-
-    aws_sdk_s3::Client::from_conf(config)
+    auth::app::bootstrap::build_s3_client(&S3Config {
+        endpoint: Some(endpoint.to_string()),
+        region: "us-east-1".to_string(),
+        bucket: "unused".to_string(),
+        access_key_id: "test".to_string(),
+        secret_access_key: "test".to_string(),
+        force_path_style: true,
+    })
+    .await
+    .expect("build test S3 client")
 }
 
+#[derive(Default)]
+struct MockS3State {
+    objects: std::collections::HashMap<String, Vec<u8>>,
+    multipart: std::collections::HashMap<String, MockMultipartUpload>,
+    fail_put: bool,
+    fail_get: bool,
+    put_attempts: usize,
+    checksum_validated: bool,
+    multipart_completions: usize,
+    multipart_aborts: usize,
+}
+
+struct MockMultipartUpload {
+    key: String,
+    parts: std::collections::BTreeMap<i32, Vec<u8>>,
+}
+
+type SharedMockS3 = Arc<RwLock<MockS3State>>;
+
 async fn spawn_mock_s3_server() -> (String, tokio::task::JoinHandle<()>) {
-    let storage = Arc::new(RwLock::new(std::collections::HashMap::new()));
+    let storage = Arc::new(RwLock::new(MockS3State::default()));
     let listener = TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind mock s3 port");
     let address = listener.local_addr().expect("mock s3 local addr");
     let app = axum::Router::new()
+        .route("/__mock/fail-put", axum::routing::post(mock_s3_fail_put))
+        .route("/__mock/fail-get", axum::routing::post(mock_s3_fail_get))
+        .route(
+            "/__mock/reset-failures",
+            axum::routing::post(mock_s3_reset_failures),
+        )
+        .route("/__mock/objects", axum::routing::get(mock_s3_objects))
+        .route("/__mock/stats", axum::routing::get(mock_s3_stats))
         .route(
             "/{*path}",
             axum::routing::get(mock_s3_get)
                 .put(mock_s3_put)
+                .post(mock_s3_post)
                 .delete(mock_s3_delete),
         )
-        .layer(axum::extract::DefaultBodyLimit::max(80 * 1024 * 1024))
+        .layer(axum::extract::DefaultBodyLimit::max(256 * 1024 * 1024))
         .with_state(storage);
 
     let server_task = tokio::spawn(async move {
@@ -773,25 +937,215 @@ async fn spawn_mock_s3_server() -> (String, tokio::task::JoinHandle<()>) {
     panic!("mock s3 server did not become ready in time");
 }
 
-async fn mock_s3_put(
-    axum::extract::State(storage): axum::extract::State<
-        Arc<RwLock<std::collections::HashMap<String, Vec<u8>>>>,
-    >,
-    axum::extract::Path(path): axum::extract::Path<String>,
-    body: axum::body::Bytes,
-) -> impl axum::response::IntoResponse {
-    storage.write().await.insert(path, body.to_vec());
+async fn mock_s3_fail_put(
+    axum::extract::State(storage): axum::extract::State<SharedMockS3>,
+) -> StatusCode {
+    storage.write().await.fail_put = true;
     StatusCode::OK
 }
 
-async fn mock_s3_get(
-    axum::extract::State(storage): axum::extract::State<
-        Arc<RwLock<std::collections::HashMap<String, Vec<u8>>>>,
-    >,
-    axum::extract::Path(path): axum::extract::Path<String>,
-) -> impl axum::response::IntoResponse {
+async fn mock_s3_fail_get(
+    axum::extract::State(storage): axum::extract::State<SharedMockS3>,
+) -> StatusCode {
+    storage.write().await.fail_get = true;
+    StatusCode::OK
+}
+
+async fn mock_s3_reset_failures(
+    axum::extract::State(storage): axum::extract::State<SharedMockS3>,
+) -> StatusCode {
+    let mut storage = storage.write().await;
+    storage.fail_put = false;
+    storage.fail_get = false;
+    StatusCode::OK
+}
+
+async fn mock_s3_objects(
+    axum::extract::State(storage): axum::extract::State<SharedMockS3>,
+) -> axum::Json<Vec<String>> {
     let storage = storage.read().await;
-    if let Some(bytes) = storage.get(&path) {
+    let mut keys = storage.objects.keys().cloned().collect::<Vec<_>>();
+    keys.sort();
+    axum::Json(keys)
+}
+
+async fn mock_s3_stats(
+    axum::extract::State(storage): axum::extract::State<SharedMockS3>,
+) -> axum::Json<serde_json::Value> {
+    let storage = storage.read().await;
+    axum::Json(serde_json::json!({
+        "putAttempts": storage.put_attempts,
+        "checksumValidated": storage.checksum_validated,
+        "multipartCompletions": storage.multipart_completions,
+        "multipartAborts": storage.multipart_aborts,
+    }))
+}
+
+async fn mock_s3_put(
+    axum::extract::State(storage): axum::extract::State<SharedMockS3>,
+    axum::extract::Path(path): axum::extract::Path<String>,
+    axum::extract::RawQuery(query): axum::extract::RawQuery,
+    headers: axum::http::HeaderMap,
+    body: axum::body::Bytes,
+) -> axum::response::Response {
+    if let Some(upload_id) = query_param(query.as_deref(), "uploadId") {
+        let part_number =
+            query_param(query.as_deref(), "partNumber").and_then(|value| value.parse::<i32>().ok());
+        return mock_s3_upload_part(storage, upload_id, part_number, headers, body).await;
+    }
+    let mut storage = storage.write().await;
+    storage.put_attempts += 1;
+    if storage.fail_put {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    }
+    if let Some(expected) = headers
+        .get("x-amz-checksum-crc32")
+        .and_then(|value| value.to_str().ok())
+    {
+        let actual = BASE64_STANDARD.encode(crc32fast::hash(&body).to_be_bytes());
+        if expected != actual {
+            return StatusCode::BAD_REQUEST.into_response();
+        }
+        storage.checksum_validated = true;
+    }
+    let conditional = headers
+        .get("if-none-match")
+        .and_then(|value| value.to_str().ok())
+        == Some("*");
+    if conditional && storage.objects.contains_key(&path) {
+        return StatusCode::PRECONDITION_FAILED.into_response();
+    }
+    storage.objects.insert(path, body.to_vec());
+    StatusCode::OK.into_response()
+}
+
+async fn mock_s3_post(
+    axum::extract::State(storage): axum::extract::State<SharedMockS3>,
+    axum::extract::Path(path): axum::extract::Path<String>,
+    axum::extract::RawQuery(query): axum::extract::RawQuery,
+    headers: axum::http::HeaderMap,
+) -> axum::response::Response {
+    let query = query.unwrap_or_default();
+    if query_param(Some(&query), "uploads").is_some()
+        || query.split('&').any(|part| part == "uploads")
+    {
+        let mut storage = storage.write().await;
+        if storage.fail_put {
+            return StatusCode::SERVICE_UNAVAILABLE.into_response();
+        }
+        let upload_id = Uuid::new_v4().to_string();
+        storage.multipart.insert(
+            upload_id.clone(),
+            MockMultipartUpload {
+                key: path.clone(),
+                parts: std::collections::BTreeMap::new(),
+            },
+        );
+        return xml_response(
+            StatusCode::OK,
+            format!(
+                "<InitiateMultipartUploadResult><Bucket>test</Bucket><Key>{path}</Key><UploadId>{upload_id}</UploadId></InitiateMultipartUploadResult>"
+            ),
+        );
+    }
+
+    let Some(upload_id) = query_param(Some(&query), "uploadId") else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let mut storage = storage.write().await;
+    if storage.fail_put {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    }
+    let Some(upload) = storage.multipart.get(&upload_id) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let conditional = headers
+        .get("if-none-match")
+        .and_then(|value| value.to_str().ok())
+        == Some("*");
+    if conditional && storage.objects.contains_key(&upload.key) {
+        return StatusCode::PRECONDITION_FAILED.into_response();
+    }
+    let bytes = upload
+        .parts
+        .values()
+        .flat_map(|part| part.iter().copied())
+        .collect::<Vec<_>>();
+    let key = upload.key.clone();
+    storage.objects.insert(key.clone(), bytes);
+    storage.multipart.remove(&upload_id);
+    storage.multipart_completions += 1;
+    xml_response(
+        StatusCode::OK,
+        format!(
+            "<CompleteMultipartUploadResult><Location>{key}</Location><Bucket>test</Bucket><Key>{key}</Key><ETag>\"complete\"</ETag></CompleteMultipartUploadResult>"
+        ),
+    )
+}
+
+async fn mock_s3_upload_part(
+    storage: SharedMockS3,
+    upload_id: String,
+    part_number: Option<i32>,
+    headers: axum::http::HeaderMap,
+    body: axum::body::Bytes,
+) -> axum::response::Response {
+    let Some(part_number) = part_number else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let mut storage = storage.write().await;
+    storage.put_attempts += 1;
+    if storage.fail_put {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    }
+    if let Some(expected) = headers
+        .get("x-amz-checksum-sha256")
+        .and_then(|value| value.to_str().ok())
+    {
+        let actual = BASE64_STANDARD.encode(Sha256::digest(&body));
+        if expected != actual {
+            return StatusCode::BAD_REQUEST.into_response();
+        }
+        storage.checksum_validated = true;
+    }
+    let Some(upload) = storage.multipart.get_mut(&upload_id) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    upload.parts.insert(part_number, body.to_vec());
+    let etag = format!("\"part-{part_number}\"");
+    (StatusCode::OK, [(reqwest::header::ETAG, etag)]).into_response()
+}
+
+fn query_param(query: Option<&str>, key: &str) -> Option<String> {
+    query?.split('&').find_map(|part| {
+        let (candidate, value) = part.split_once('=')?;
+        if candidate != key {
+            return None;
+        }
+        urlencoding::decode(value)
+            .ok()
+            .map(|value| value.into_owned())
+    })
+}
+
+fn xml_response(status: StatusCode, body: String) -> axum::response::Response {
+    (
+        status,
+        [(reqwest::header::CONTENT_TYPE, "application/xml")],
+        body,
+    )
+        .into_response()
+}
+
+async fn mock_s3_get(
+    axum::extract::State(storage): axum::extract::State<SharedMockS3>,
+    axum::extract::Path(path): axum::extract::Path<String>,
+) -> axum::response::Response {
+    let storage = storage.read().await;
+    if storage.fail_get {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    }
+    if let Some(bytes) = storage.objects.get(&path) {
         (
             StatusCode::OK,
             [(reqwest::header::CONTENT_TYPE, "application/octet-stream")],
@@ -804,11 +1158,17 @@ async fn mock_s3_get(
 }
 
 async fn mock_s3_delete(
-    axum::extract::State(storage): axum::extract::State<
-        Arc<RwLock<std::collections::HashMap<String, Vec<u8>>>>,
-    >,
+    axum::extract::State(storage): axum::extract::State<SharedMockS3>,
     axum::extract::Path(path): axum::extract::Path<String>,
+    axum::extract::RawQuery(query): axum::extract::RawQuery,
 ) -> impl axum::response::IntoResponse {
-    storage.write().await.remove(&path);
+    let mut storage = storage.write().await;
+    if let Some(upload_id) = query_param(query.as_deref(), "uploadId") {
+        if storage.multipart.remove(&upload_id).is_some() {
+            storage.multipart_aborts += 1;
+        }
+    } else {
+        storage.objects.remove(&path);
+    }
     StatusCode::NO_CONTENT
 }

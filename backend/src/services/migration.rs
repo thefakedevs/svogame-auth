@@ -1,5 +1,5 @@
 use sea_orm::prelude::Expr;
-use sea_orm::sea_query::{ColumnDef, Table};
+use sea_orm::sea_query::{ColumnDef, Table, TableCreateStatement};
 use sea_orm::{ConnectionTrait, DatabaseBackend, DbErr, DeriveIden, Statement};
 use sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};
 
@@ -3502,4 +3502,436 @@ enum ShopReceipt {
     CompletedAt,
     CreatedAt,
     UpdatedAt,
+}
+
+pub struct CreatePlayerReportTables;
+
+impl MigrationName for CreatePlayerReportTables {
+    fn name(&self) -> &str {
+        "m20270101_000001_create_player_report_tables"
+    }
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for CreatePlayerReportTables {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager
+            .create_table(player_report_table_statement())
+            .await?;
+        manager
+            .create_table(player_report_check_table_statement())
+            .await?;
+
+        let backend = manager.get_database_backend();
+        if !matches!(backend, DatabaseBackend::Postgres | DatabaseBackend::Sqlite) {
+            return Ok(());
+        }
+        for sql in PLAYER_REPORT_INDEXES {
+            manager
+                .get_connection()
+                .execute(Statement::from_string(backend, sql.to_string()))
+                .await?;
+        }
+        Ok(())
+    }
+
+    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager
+            .drop_table(Table::drop().table(PlayerReportCheck::Table).to_owned())
+            .await?;
+        manager
+            .drop_table(Table::drop().table(PlayerReport::Table).to_owned())
+            .await
+    }
+}
+
+fn player_report_table_statement() -> TableCreateStatement {
+    Table::create()
+        .table(PlayerReport::Table)
+        .if_not_exists()
+        .col(
+            ColumnDef::new(PlayerReport::Id)
+                .uuid()
+                .not_null()
+                .primary_key(),
+        )
+        .col(ColumnDef::new(PlayerReport::MatchId).uuid().not_null())
+        .col(ColumnDef::new(PlayerReport::ReporterUuid).uuid().not_null())
+        .col(
+            ColumnDef::new(PlayerReport::ReporterName)
+                .string()
+                .not_null(),
+        )
+        .col(
+            ColumnDef::new(PlayerReport::ReporterTeam)
+                .string()
+                .not_null(),
+        )
+        .col(ColumnDef::new(PlayerReport::ReportedUuid).uuid().not_null())
+        .col(
+            ColumnDef::new(PlayerReport::ReportedName)
+                .string()
+                .not_null(),
+        )
+        .col(
+            ColumnDef::new(PlayerReport::ReportedTeam)
+                .string()
+                .not_null(),
+        )
+        .col(ColumnDef::new(PlayerReport::MapName).string().not_null())
+        .col(ColumnDef::new(PlayerReport::ModeName).string().not_null())
+        .col(ColumnDef::new(PlayerReport::Reason).text().not_null())
+        .col(
+            ColumnDef::new(PlayerReport::SubmittedAt)
+                .timestamp_with_time_zone()
+                .not_null(),
+        )
+        .col(
+            ColumnDef::new(PlayerReport::RecordTick)
+                .big_integer()
+                .null(),
+        )
+        .col(
+            ColumnDef::new(PlayerReport::ServiceTokenId)
+                .uuid()
+                .not_null(),
+        )
+        .col(
+            ColumnDef::new(PlayerReport::ServiceSystemName)
+                .string()
+                .not_null(),
+        )
+        .col(
+            ColumnDef::new(PlayerReport::ArchiveStatus)
+                .string()
+                .not_null(),
+        )
+        .col(ColumnDef::new(PlayerReport::ArchiveError).text().null())
+        .col(ColumnDef::new(PlayerReport::ArchiveS3Key).text().null())
+        .col(
+            ColumnDef::new(PlayerReport::ArchiveUpdatedAt)
+                .timestamp_with_time_zone()
+                .not_null(),
+        )
+        .col(
+            ColumnDef::new(PlayerReport::CreatedAt)
+                .timestamp_with_time_zone()
+                .not_null()
+                .default(Expr::current_timestamp()),
+        )
+        .col(
+            ColumnDef::new(PlayerReport::UpdatedAt)
+                .timestamp_with_time_zone()
+                .not_null()
+                .default(Expr::current_timestamp()),
+        )
+        .to_owned()
+}
+
+fn player_report_check_table_statement() -> TableCreateStatement {
+    Table::create()
+        .table(PlayerReportCheck::Table)
+        .if_not_exists()
+        .col(
+            ColumnDef::new(PlayerReportCheck::Id)
+                .uuid()
+                .not_null()
+                .primary_key(),
+        )
+        .col(
+            ColumnDef::new(PlayerReportCheck::ReportId)
+                .uuid()
+                .not_null(),
+        )
+        .col(
+            ColumnDef::new(PlayerReportCheck::PlayerRole)
+                .string()
+                .not_null(),
+        )
+        .col(
+            ColumnDef::new(PlayerReportCheck::PlayerUuid)
+                .uuid()
+                .not_null(),
+        )
+        .col(ColumnDef::new(PlayerReportCheck::CheckId).uuid().null())
+        .col(
+            ColumnDef::new(PlayerReportCheck::DeliveryStatus)
+                .string()
+                .not_null(),
+        )
+        .col(
+            ColumnDef::new(PlayerReportCheck::FailureReason)
+                .text()
+                .null(),
+        )
+        .col(
+            ColumnDef::new(PlayerReportCheck::ServiceTokenId)
+                .uuid()
+                .not_null(),
+        )
+        .col(
+            ColumnDef::new(PlayerReportCheck::ServiceSystemName)
+                .string()
+                .not_null(),
+        )
+        .col(
+            ColumnDef::new(PlayerReportCheck::CreatedAt)
+                .timestamp_with_time_zone()
+                .not_null()
+                .default(Expr::current_timestamp()),
+        )
+        .col(
+            ColumnDef::new(PlayerReportCheck::UpdatedAt)
+                .timestamp_with_time_zone()
+                .not_null()
+                .default(Expr::current_timestamp()),
+        )
+        .to_owned()
+}
+
+const PLAYER_REPORT_INDEXES: [&str; 5] = [
+    r#"CREATE UNIQUE INDEX IF NOT EXISTS "idx_player_report_check_role" ON "player_report_check" ("report_id", "player_role")"#,
+    r#"CREATE UNIQUE INDEX IF NOT EXISTS "idx_player_report_check_check_id" ON "player_report_check" ("check_id")"#,
+    r#"CREATE INDEX IF NOT EXISTS "idx_player_report_reporter_submitted" ON "player_report" ("reporter_uuid", "submitted_at")"#,
+    r#"CREATE INDEX IF NOT EXISTS "idx_player_report_reported_submitted" ON "player_report" ("reported_uuid", "submitted_at")"#,
+    r#"CREATE INDEX IF NOT EXISTS "idx_player_report_match" ON "player_report" ("match_id")"#,
+];
+
+pub struct CreateReportArchiveUploaderTable;
+
+impl MigrationName for CreateReportArchiveUploaderTable {
+    fn name(&self) -> &str {
+        "m20270101_000003_create_report_archive_uploader_table"
+    }
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for CreateReportArchiveUploaderTable {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager
+            .create_table(
+                Table::create()
+                    .table(ReportArchiveUploader::Table)
+                    .if_not_exists()
+                    .col(
+                        ColumnDef::new(ReportArchiveUploader::Id)
+                            .uuid()
+                            .not_null()
+                            .primary_key(),
+                    )
+                    .col(
+                        ColumnDef::new(ReportArchiveUploader::OwnerSystemName)
+                            .string()
+                            .not_null(),
+                    )
+                    .col(
+                        ColumnDef::new(ReportArchiveUploader::TokenPrefix)
+                            .string()
+                            .not_null()
+                            .unique_key(),
+                    )
+                    .col(
+                        ColumnDef::new(ReportArchiveUploader::TokenHash)
+                            .string()
+                            .not_null(),
+                    )
+                    .col(
+                        ColumnDef::new(ReportArchiveUploader::IsActive)
+                            .boolean()
+                            .not_null()
+                            .default(true),
+                    )
+                    .col(
+                        ColumnDef::new(ReportArchiveUploader::ExpiresAt)
+                            .timestamp_with_time_zone()
+                            .null(),
+                    )
+                    .col(
+                        ColumnDef::new(ReportArchiveUploader::LastUsedAt)
+                            .timestamp_with_time_zone()
+                            .null(),
+                    )
+                    .col(
+                        ColumnDef::new(ReportArchiveUploader::Description)
+                            .string()
+                            .null(),
+                    )
+                    .col(
+                        ColumnDef::new(ReportArchiveUploader::CreatedByUserId)
+                            .uuid()
+                            .not_null(),
+                    )
+                    .col(
+                        ColumnDef::new(ReportArchiveUploader::RotatedFromId)
+                            .uuid()
+                            .null(),
+                    )
+                    .col(
+                        ColumnDef::new(ReportArchiveUploader::CreatedAt)
+                            .timestamp_with_time_zone()
+                            .not_null()
+                            .default(Expr::current_timestamp()),
+                    )
+                    .col(
+                        ColumnDef::new(ReportArchiveUploader::UpdatedAt)
+                            .timestamp_with_time_zone()
+                            .not_null()
+                            .default(Expr::current_timestamp()),
+                    )
+                    .to_owned(),
+            )
+            .await?;
+        let backend = manager.get_database_backend();
+        if matches!(backend, DatabaseBackend::Postgres | DatabaseBackend::Sqlite) {
+            manager
+                .get_connection()
+                .execute(Statement::from_string(
+                    backend,
+                    r#"CREATE INDEX IF NOT EXISTS "idx_report_archive_uploader_owner" ON "report_archive_uploader" ("owner_system_name")"#.to_string(),
+                ))
+                .await?;
+        }
+        Ok(())
+    }
+
+    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager
+            .drop_table(Table::drop().table(ReportArchiveUploader::Table).to_owned())
+            .await
+    }
+}
+
+#[derive(DeriveIden)]
+enum ReportArchiveUploader {
+    Table,
+    Id,
+    OwnerSystemName,
+    TokenPrefix,
+    TokenHash,
+    IsActive,
+    ExpiresAt,
+    LastUsedAt,
+    Description,
+    CreatedByUserId,
+    RotatedFromId,
+    CreatedAt,
+    UpdatedAt,
+}
+
+pub struct AddPlayerReportArchiveBindingColumns;
+
+impl MigrationName for AddPlayerReportArchiveBindingColumns {
+    fn name(&self) -> &str {
+        "m20270101_000002_add_player_report_archive_binding_columns"
+    }
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for AddPlayerReportArchiveBindingColumns {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        let backend = manager.get_database_backend();
+        if !matches!(backend, DatabaseBackend::Postgres | DatabaseBackend::Sqlite) {
+            return Ok(());
+        }
+        for sql in [
+            r#"ALTER TABLE "player_report" ADD COLUMN "recording_id" uuid NULL"#,
+            r#"ALTER TABLE "player_report" ADD COLUMN "archive_sha256" varchar NULL"#,
+            r#"ALTER TABLE "player_report" ADD COLUMN "archive_size_bytes" bigint NULL"#,
+            r#"ALTER TABLE "player_report" ADD COLUMN "archive_confirmed_at" timestamptz NULL"#,
+            r#"CREATE INDEX IF NOT EXISTS "idx_player_report_recording" ON "player_report" ("recording_id")"#,
+        ] {
+            match manager
+                .get_connection()
+                .execute(Statement::from_string(backend, sql.to_string()))
+                .await
+            {
+                Ok(_) => {}
+                Err(error)
+                    if is_duplicate_column_error(&error) || is_duplicate_index_error(&error) => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(())
+    }
+
+    async fn down(&self, _manager: &SchemaManager) -> Result<(), DbErr> {
+        Ok(())
+    }
+}
+
+#[derive(DeriveIden)]
+enum PlayerReport {
+    Table,
+    Id,
+    MatchId,
+    ReporterUuid,
+    ReporterName,
+    ReporterTeam,
+    ReportedUuid,
+    ReportedName,
+    ReportedTeam,
+    MapName,
+    ModeName,
+    Reason,
+    SubmittedAt,
+    RecordTick,
+    ServiceTokenId,
+    ServiceSystemName,
+    ArchiveStatus,
+    ArchiveError,
+    ArchiveS3Key,
+    ArchiveUpdatedAt,
+    CreatedAt,
+    UpdatedAt,
+}
+
+#[derive(DeriveIden)]
+enum PlayerReportCheck {
+    Table,
+    Id,
+    ReportId,
+    PlayerRole,
+    PlayerUuid,
+    CheckId,
+    DeliveryStatus,
+    FailureReason,
+    ServiceTokenId,
+    ServiceSystemName,
+    CreatedAt,
+    UpdatedAt,
+}
+
+#[cfg(test)]
+mod player_report_migration_tests {
+    use super::*;
+    use sea_orm::sea_query::{PostgresQueryBuilder, SqliteQueryBuilder};
+
+    #[test]
+    fn report_schema_builds_for_postgres_and_sqlite() {
+        let postgres = [
+            player_report_table_statement().to_string(PostgresQueryBuilder),
+            player_report_check_table_statement().to_string(PostgresQueryBuilder),
+        ];
+        let sqlite = [
+            player_report_table_statement().to_string(SqliteQueryBuilder),
+            player_report_check_table_statement().to_string(SqliteQueryBuilder),
+        ];
+
+        for sql in [postgres[0].as_str(), sqlite[0].as_str()] {
+            assert!(sql.contains("submitted_at"));
+            assert!(sql.contains("record_tick"));
+            assert!(sql.contains("archive_status"));
+        }
+        for sql in [postgres[1].as_str(), sqlite[1].as_str()] {
+            assert!(sql.contains("delivery_status"));
+            assert!(sql.contains("check_id"));
+        }
+        assert!(postgres[0].contains("timestamp with time zone"));
+        assert!(sqlite[0].contains("text"));
+        for sql in PLAYER_REPORT_INDEXES {
+            assert!(sql.contains("IF NOT EXISTS"));
+        }
+        assert!(PLAYER_REPORT_INDEXES[0].contains("UNIQUE INDEX"));
+        assert!(PLAYER_REPORT_INDEXES[1].contains("UNIQUE INDEX"));
+    }
 }

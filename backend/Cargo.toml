@@ -25,10 +25,14 @@ crc32fast = "1.5.0"
 async-trait = "0.1"
 rand = "0.9"
 sha2 = "0.10"
-reqwest = { version = "0.12", features = ["json"] }
+reqwest = { version = "0.12", features = ["json", "multipart"] }
 jwt = "0.16"
 hmac = "0.12"
 http-body-util = "0.1"
+futures-util = "0.3"
+tempfile = "3.23"
+tokio-util = { version = "0.7", features = ["io"] }
+zip = { version = "3.0", default-features = false, features = ["deflate"] }
 uuid = { version = "1.19", features = ["v4"] }
 dotenvy = "0.15"
 regex = "1.12.2"

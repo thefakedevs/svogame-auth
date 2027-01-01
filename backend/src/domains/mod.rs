@@ -9,6 +9,7 @@ pub mod meta;
 pub mod metrics;
 pub mod ownership;
 pub mod referrals;
+pub mod reports;
 pub mod shop;
 pub mod skins;
 pub mod squads;

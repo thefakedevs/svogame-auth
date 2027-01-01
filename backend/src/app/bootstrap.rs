@@ -5,7 +5,7 @@ use tokio::net::TcpListener;
 use tokio::sync::RwLock;
 use tracing::{info, warn};
 
-use crate::app::config::AppConfig;
+use crate::app::config::{AppConfig, S3Config};
 use crate::app::router::build_router;
 use crate::app::state::{AppState, SharedAppState};
 use crate::services;
@@ -20,10 +20,12 @@ pub async fn run() -> Result<()> {
     let db = services::db::connect_db(&config.database).await?;
     services::db::run_migrations(&db).await?;
     services::ownership::catalog::ensure_system_assets(&db).await?;
-    let s3 = build_s3_client(&config).await?;
+    let s3 = build_s3_client(&config.s3).await?;
     verify_s3_access(&config, &s3).await?;
 
-    let state: SharedAppState = Arc::new(RwLock::new(AppState::new(config.clone(), db, s3)));
+    let app_state = AppState::new(config.clone(), db, s3)
+        .with_libertybans_provider(services::libertybans::from_env());
+    let state: SharedAppState = Arc::new(RwLock::new(app_state));
     spawn_auth_cleanup_worker(state.clone());
     spawn_shop_reconciliation_worker(state.clone());
     spawn_receipt_worker(state.clone());
@@ -42,8 +44,7 @@ pub async fn run() -> Result<()> {
     unreachable!()
 }
 
-async fn build_s3_client(config: &AppConfig) -> Result<aws_sdk_s3::Client> {
-    let s3_config = &config.s3;
+pub async fn build_s3_client(s3_config: &S3Config) -> Result<aws_sdk_s3::Client> {
     let credentials = aws_credential_types::Credentials::new(
         s3_config.access_key_id.clone(),
         s3_config.secret_access_key.clone(),
@@ -249,7 +250,7 @@ fn spawn_metrics_discord_delivery_worker(state: SharedAppState) {
     });
 }
 
-fn spawn_littlemice_expiry_worker(state: SharedAppState) {
+pub fn spawn_littlemice_expiry_worker(state: SharedAppState) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         let interval_seconds = {
             let state_guard = state.read().await;
@@ -266,7 +267,7 @@ fn spawn_littlemice_expiry_worker(state: SharedAppState) {
                 warn!("Littlemice expiry worker failed: {error}");
             }
         }
-    });
+    })
 }
 
 fn spawn_littlemice_cleanup_worker(state: SharedAppState) {

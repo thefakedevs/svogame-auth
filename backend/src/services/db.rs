@@ -3,19 +3,19 @@ use crate::services::metrics_migration::CreateMetricsTables;
 use crate::services::migration::{
     AddAssetDefinitionGunskinColumns, AddAuthRayRegistrationColumns,
     AddLittlemiceCheckScreenshot2Columns, AddLootboxRewardCompensationColumns,
-    AddShopOrderPaymentLifecycleColumns, AddShopPaymentAttemptProviderIndex,
-    AddUserDeactivationReasonColumn, AddUserSquadIdColumn, AddUserSuperuserColumn,
-    CreateAppKvTable, CreateAssetDefinitionTable, CreateAuditLogTable, CreateAuthRayTable,
-    CreateDefaultSkinTable, CreateDiscordBroadcastTable, CreateDiscordDeliveryTable,
-    CreateEmailDeliveryTable, CreateInventoryOperationTable, CreateLittlemiceCheckTable,
-    CreateLootboxDefinitionTable, CreateLootboxDropDefinitionTable,
-    CreateLootboxOpenOperationTable, CreateReferralTables, CreateServiceTokenAuditTable,
-    CreateServiceTokenTable, CreateShopOrderTable, CreateShopPaymentAttemptTable,
-    CreateShopProductLocaleTable, CreateShopProductTable, CreateShopReceiptTable,
-    CreateSquadInviteTable, CreateSquadTable, CreateUserEntitlementTable,
-    CreateUserExpirableAssetTable, CreateUserRestrictionTable, CreateUserSelectedGunskinTable,
-    CreateUserStackableAssetTable, CreateUserTable, CreateWalletBalanceTable,
-    CreateWalletTransactionTable,
+    AddPlayerReportArchiveBindingColumns, AddShopOrderPaymentLifecycleColumns,
+    AddShopPaymentAttemptProviderIndex, AddUserDeactivationReasonColumn, AddUserSquadIdColumn,
+    AddUserSuperuserColumn, CreateAppKvTable, CreateAssetDefinitionTable, CreateAuditLogTable,
+    CreateAuthRayTable, CreateDefaultSkinTable, CreateDiscordBroadcastTable,
+    CreateDiscordDeliveryTable, CreateEmailDeliveryTable, CreateInventoryOperationTable,
+    CreateLittlemiceCheckTable, CreateLootboxDefinitionTable, CreateLootboxDropDefinitionTable,
+    CreateLootboxOpenOperationTable, CreatePlayerReportTables, CreateReferralTables,
+    CreateReportArchiveUploaderTable, CreateServiceTokenAuditTable, CreateServiceTokenTable,
+    CreateShopOrderTable, CreateShopPaymentAttemptTable, CreateShopProductLocaleTable,
+    CreateShopProductTable, CreateShopReceiptTable, CreateSquadInviteTable, CreateSquadTable,
+    CreateUserEntitlementTable, CreateUserExpirableAssetTable, CreateUserRestrictionTable,
+    CreateUserSelectedGunskinTable, CreateUserStackableAssetTable, CreateUserTable,
+    CreateWalletBalanceTable, CreateWalletTransactionTable,
 };
 use anyhow::Result;
 use sea_orm::{Database, DatabaseConnection};
@@ -78,5 +78,10 @@ pub async fn run_migrations(db: &DatabaseConnection) -> Result<()> {
     CreateUserSelectedGunskinTable.up(&schema_manager).await?;
     CreateReferralTables.up(&schema_manager).await?;
     CreateMetricsTables.up(&schema_manager).await?;
+    CreatePlayerReportTables.up(&schema_manager).await?;
+    AddPlayerReportArchiveBindingColumns
+        .up(&schema_manager)
+        .await?;
+    CreateReportArchiveUploaderTable.up(&schema_manager).await?;
     Ok(())
 }

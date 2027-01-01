@@ -4,6 +4,9 @@ use crate::domains::admin::discord as admin_discord;
 use crate::domains::admin::email as admin_email;
 use crate::domains::admin::handlers as admin_handlers;
 use crate::domains::admin::referrals as admin_referrals;
+use crate::domains::admin::report_archive_uploaders as admin_report_archive_uploaders;
+use crate::domains::admin::report_archives as admin_report_archives;
+use crate::domains::admin::reports as admin_reports;
 use crate::domains::admin::service_tokens as admin_service_tokens;
 use crate::domains::admin::squads as admin_squads;
 use crate::domains::auth::handlers as auth_handlers;
@@ -18,6 +21,8 @@ use crate::domains::meta::handlers as meta_handlers;
 use crate::domains::metrics::handlers as metrics_handlers;
 use crate::domains::ownership::handlers as ownership_handlers;
 use crate::domains::referrals::handlers as referral_handlers;
+use crate::domains::reports::handlers as report_handlers;
+use crate::domains::reports::types as report_types;
 use crate::domains::shop::handlers as shop_handlers;
 use crate::domains::skins::handlers as skins_handlers;
 use crate::domains::skins::types as skins_types;
@@ -53,6 +58,10 @@ use utoipa::OpenApi;
         admin_handlers::get_user_restrictions,
         admin_handlers::grant_user_restriction,
         admin_handlers::revoke_user_restriction,
+        admin_report_archive_uploaders::list_uploaders,
+        admin_report_archive_uploaders::create_uploader,
+        admin_report_archive_uploaders::rotate_uploader,
+        admin_report_archive_uploaders::revoke_uploader,
         admin_service_tokens::list_service_tokens,
         admin_service_tokens::create_service_token,
         admin_service_tokens::get_service_token,
@@ -65,6 +74,11 @@ use utoipa::OpenApi;
         admin_referrals::patch_campaign,
         admin_referrals::revoke_campaign,
         admin_referrals::campaign_stats,
+        admin_reports::list_reports,
+        admin_reports::get_report,
+        admin_reports::get_report_history,
+        admin_reports::get_report_navigation,
+        admin_report_archives::download_archive,
         admin_squads::list_squads,
         admin_squads::get_squad,
         admin_squads::patch_squad,
@@ -177,6 +191,11 @@ use utoipa::OpenApi;
         referral_handlers::get_referral,
         referral_handlers::my_referral_campaigns,
         referral_handlers::my_referral_stats,
+        report_handlers::create_report,
+        report_handlers::update_delivery,
+        report_handlers::update_record_tick,
+        report_handlers::update_archive,
+        report_handlers::upload_archive,
         shop_handlers::list_public_products,
         shop_handlers::get_public_product,
         shop_handlers::list_my_orders,
@@ -235,6 +254,10 @@ use utoipa::OpenApi;
             crate::domains::admin::littlemice::LittlemiceCheckListItemResponse,
             crate::domains::admin::littlemice::LittlemiceCheckListResponse,
             crate::domains::admin::littlemice::LittlemiceCheckDetailResponse,
+            admin_report_archive_uploaders::CreateArchiveUploaderRequest,
+            admin_report_archive_uploaders::RotateArchiveUploaderRequest,
+            admin_report_archive_uploaders::RevokeArchiveUploaderRequest,
+            admin_report_archive_uploaders::ArchiveUploaderResponse,
             admin_service_tokens::CreateServiceTokenRequest,
             admin_service_tokens::RotateServiceTokenRequest,
             admin_service_tokens::RevokeServiceTokenRequest,
@@ -242,6 +265,31 @@ use utoipa::OpenApi;
             admin_service_tokens::ServiceTokenAuditResponse,
             admin_referrals::ListReferralCampaignsQuery,
             admin_referrals::ReferralCampaignStatsQuery,
+            report_types::CreateReportRequest,
+            report_types::ReportPlayerRequest,
+            report_types::UpdateDeliveryRequest,
+            report_types::UpdateArchiveRequest,
+            report_types::UpdateRecordTickRequest,
+            report_types::ReportRecordTickResponse,
+            report_types::ReportPlayerResponse,
+            report_types::ReportCheckDeliveryResponse,
+            report_types::ReportArchiveResponse,
+            report_types::ReportSavedResponse,
+            report_types::ReportCheckResponse,
+            report_types::ReportResponse,
+            report_types::ReportListCheckResponse,
+            report_types::ReportListArchiveResponse,
+            report_types::ReportListItemResponse,
+            report_types::ReportListResponse,
+            report_types::ReportNavigationResponse,
+            report_types::ReportHistoryItem,
+            report_types::SiteRestrictionHistoryItem,
+            report_types::LibertyBansHistoryItem,
+            report_types::ReportHistorySource,
+            report_types::SiteHistorySource,
+            report_types::LibertyBansHistorySource,
+            report_types::PlayerHistoryResponse,
+            report_types::ReportHistoryResponse,
             admin_squads::ListSquadsQuery,
             admin_squads::PatchAdminSquadRequest,
             admin_squads::ReasonRequest,
@@ -391,6 +439,7 @@ use utoipa::OpenApi;
         (name = "ownership-admin", description = "Administrative inventory and asset catalog API"),
         (name = "referrals", description = "Referral campaign preview and creator analytics API"),
         (name = "referrals-admin", description = "Administrative referral campaign and registration statistics API"),
+        (name = "reports", description = "Service API for saving player reports, check delivery results, and archive state"),
         (name = "meta", description = "Public metadata used by clients to drive UI and validation"),
         (name = "metrics", description = "Game timeline ingestion, match statistics and leaderboards"),
         (name = "shop", description = "Public catalog and self-service purchase flow for shop products"),
