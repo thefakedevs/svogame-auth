@@ -1,11 +1,13 @@
 # syntax=docker/dockerfile:1.7
 
-FROM rust:1.90-alpine3.22 AS builder
+FROM rust:1.92-alpine3.22 AS builder
 
 WORKDIR /app
 
 RUN apk add --no-cache \
     build-base \
+    cmake \
+    perl \
     musl-dev \
     openssl-dev \
     openssl-libs-static \
