@@ -29,7 +29,15 @@ async fn stream_replay(path: &str, filename: &str, expected: Option<i64>) -> Htt
     }
     url.set_path(path);
     let mut builder = reqwest::Client::builder().no_proxy();
-    if url.scheme() == "https"
+    let ca_cert = std::env::var("REPLAY_CA_CERT")
+        .ok()
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty());
+    if let Some(path) = ca_cert {
+        let pem = std::fs::read(path).map_err(|_| unavailable())?;
+        let cert = reqwest::Certificate::from_pem(&pem).map_err(|_| unavailable())?;
+        builder = builder.add_root_certificate(cert);
+    } else if url.scheme() == "https"
         && let Some(ip) = url
             .host_str()
             .and_then(|host| host.parse::<std::net::Ipv4Addr>().ok())
