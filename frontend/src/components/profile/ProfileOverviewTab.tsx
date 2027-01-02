@@ -3,6 +3,7 @@ import { ApiError, toDisplayError } from '../../api/http'
 import { getPlayerStats, type PlayerStatsResponse } from '../../api/metrics'
 import { buildSkinUrl } from '../../api/skins'
 import SkinPreview2D from '../SkinPreview2D'
+import PlayerPunishments from '../PlayerPunishments'
 import ProfileMatchSummary from './ProfileMatchSummary'
 import ProfileMatchSummarySkeleton from './ProfileMatchSummarySkeleton'
 import type { ProfileDashboardData, ProfileTab } from './types'
@@ -27,12 +28,14 @@ function formatDateTime(value?: string | null) {
 
 export default function ProfileOverviewTab({
   data,
+  authToken,
   skinFailed,
   setSkinFailed,
   setActiveTab,
   skinVersion,
 }: {
   data: ProfileDashboardData
+  authToken: string | null
   skinFailed: boolean
   setSkinFailed: (value: boolean) => void
   setActiveTab: (tab: ProfileTab) => void
@@ -80,6 +83,8 @@ export default function ProfileOverviewTab({
             </div>
           </div>
         </div>
+
+        {authToken && <PlayerPunishments key={data.user.id} token={authToken} />}
 
         <div className="profile-skin-card">
           <div className="profile-section-head">

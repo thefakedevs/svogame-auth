@@ -588,7 +588,7 @@ async fn load_site_history(
     Ok(items.into_values().collect())
 }
 
-async fn load_libertybans_history(
+pub(crate) async fn load_libertybans_history(
     provider: &dyn LibertyBansHistoryProvider,
     player_uuid: Uuid,
 ) -> LibertyBansHistorySource {
@@ -663,6 +663,7 @@ mod tests {
             service_token_id: Uuid::new_v4(),
             service_system_name: "service".to_string(),
             recording_id: None,
+            review_status: "PENDING".to_string(),
             archive_status: "PENDING".to_string(),
             archive_error: None,
             archive_s3_key: None,

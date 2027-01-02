@@ -68,8 +68,10 @@ pub fn router() -> Router<crate::app::state::SharedAppState> {
             "/api/admin/users/{user_id}/revoke-superuser",
             post(handlers::revoke_superuser),
         )
+        .route("/api/admin/users/{user_id}/libertybans", get(report_actions::player_history).post(report_actions::punish_player))
+        .route("/api/admin/users/{user_id}/libertybans/jobs", get(report_actions::player_jobs))
         .route("/api/admin/reports/{report_id}/decision", post(report_actions::decide))
-        .route("/api/admin/reports/{report_id}/punishment", post(report_actions::punish))
+        .route("/api/admin/reports/{report_id}/punishment", post(report_actions::punish).get(report_actions::history))
         .route("/api/admin/reports", get(reports::list_reports))
         .route("/api/admin/reports/{report_id}", get(reports::get_report))
         .route(

@@ -1,0 +1,30 @@
+.punishment-history {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.punishment-history ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 340px;
+  overflow-y: auto;
+}
+.punishment-history li {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--ui-border);
+  background: rgba(0, 0, 0, .3);
+}
+.punishment-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.punishment-history small, .punishment-heading > span:last-child { color: rgba(255,255,255,.7); font-size: 12px; }
+.punishment-history summary { cursor: pointer; color: var(--ui-primary); }
+.punishment-history details[open] summary { margin-bottom: 10px; }
+.punishment-history button { justify-self: start; }
+.admin-player-punishments { --reports-orange: var(--ui-primary); --reports-green: #43b581; --reports-red: #ed6a5a; }
+.admin-player-punishments .report-actions { margin-block: 6px; }

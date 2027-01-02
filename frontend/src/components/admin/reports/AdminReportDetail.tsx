@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ApiError, isAbortError, toDisplayError } from '../../../api/http'
+import { ApiError, authHeaders, isAbortError, request, toDisplayError } from '../../../api/http'
 import type {
   AdminReportsDataSource,
   ReportDetailView,
@@ -15,7 +15,7 @@ import { ReportIcon } from './ReportIcons'
 import ReportImageViewer from './ReportImageViewer'
 import ReportParticipantCard from './ReportParticipantCard'
 import ReportTechnicalInfo from './ReportTechnicalInfo'
-import { ReportDecision, PlayerActions } from './ReportActions'
+import { ReportDecision, PlayerActions, type PunishmentJob } from './ReportActions'
 import { useReportImageGalleries } from './reportImages'
 import {
   formatReportDateTime,
@@ -78,6 +78,42 @@ function ReportDetailContent({
   navigationError: string
 }) {
   const galleries = useReportImageGalleries(token, report)
+  const [jobs, setJobs] = useState<PunishmentJob[]>([])
+  const [jobError, setJobError] = useState(false)
+  const [jobsVersion, setJobsVersion] = useState(0)
+  const pending = jobs.some(job => job.status === 'PENDING' || job.status === 'CLAIMED')
+  const applied = jobs.filter(job => job.status === 'APPLIED').length
+  const previousApplied = useRef(0)
+
+  useEffect(() => {
+    if (applied > previousApplied.current) onRetryHistory()
+    previousApplied.current = applied
+  }, [applied, onRetryHistory])
+
+  useEffect(() => {
+    if (source.kind !== 'api') return
+    const controller = new AbortController()
+    let timer: number | undefined
+    const load = async () => {
+      try {
+        const items = await request<PunishmentJob[]>('/api/admin/reports/' + encodeURIComponent(report.id) + '/punishment', {
+          headers: authHeaders(token), signal: controller.signal,
+        })
+        if (controller.signal.aborted) return
+        setJobError(false)
+        setJobs(items)
+        if (items.some(job => job.status === 'PENDING' || job.status === 'CLAIMED')) {
+          timer = window.setTimeout(load, 1500)
+        }
+      } catch {
+        if (controller.signal.aborted) return
+        setJobError(true)
+        timer = window.setTimeout(load, 5000)
+      }
+    }
+    void load()
+    return () => { controller.abort(); window.clearTimeout(timer) }
+  }, [source.kind, token, report, jobsVersion])
   const [viewer, setViewer] = useState<ViewerState | null>(null)
   const [mobileParticipant, setMobileParticipant] = useState<0 | 1>(0)
   const [reasonExpanded, setReasonExpanded] = useState(false)
@@ -143,7 +179,8 @@ function ReportDetailContent({
       </section>
 
       <section className="reports-reason-section">
-        <ReportDecision report={report} token={token} enabled={source.kind === 'api'} refresh={onRefresh} />
+        {jobError && <p role="alert">Не удалось обновить наказания. Повторяем запрос…</p>}
+        <ReportDecision pending={pending} report={report} token={token} enabled={source.kind === 'api'} refresh={onRefresh} />
         <h2>Причина жалобы</h2>
         <p className={reasonExpanded || !reasonExpandable ? '' : 'is-collapsed'}>{report.reason}</p>
         {reasonExpandable ? (
@@ -177,8 +214,13 @@ function ReportDetailContent({
               historyLoading={historyLoading}
               historyUnavailable={Boolean(historyError)}
               onRetryHistory={onRetryHistory}
-              actions={source.kind === 'api' && (report.reviewStatus ?? 'PENDING') === 'PENDING' ? (
-                <PlayerActions report={report} participant={participant} token={token} refresh={onRetryHistory} />
+              actions={source.kind === 'api' ? (
+                <PlayerActions report={report} participant={participant} token={token} jobs={jobs}
+                  refresh={() => setJobsVersion(value => value + 1)}
+                  queued={job => {
+                    setJobs(current => [job, ...current.filter(item => item.id !== job.id)])
+                    setJobsVersion(value => value + 1)
+                  }} />
               ) : null}
               onOpenImage={(imageIndex) => openImage(index as 0 | 1, imageIndex)}
             />

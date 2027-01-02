@@ -6,6 +6,7 @@ use tracing::warn;
 #[derive(Debug, Clone)]
 pub struct AppConfig {
     pub binding_address: String,
+    pub velocity_service_name: Option<String>,
     pub discord: DiscordConfig,
     pub email: EmailConfig,
     pub database: DatabaseConfig,
@@ -169,6 +170,8 @@ impl AppConfig {
 
         Ok(AppConfig {
             binding_address,
+            velocity_service_name: std::env::var("VELOCITY_SERVICE_NAME").ok()
+                .map(|s| s.trim().to_owned()).filter(|s| !s.is_empty()),
             discord,
             email,
             database,

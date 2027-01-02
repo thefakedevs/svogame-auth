@@ -22,6 +22,7 @@ import AppPortal from '../../shared/ui/portal/AppPortal'
 import LoadingState from '../LoadingState'
 import SkinViewer3D from '../SkinViewer3D'
 import AdminLink from './AdminLink'
+import AdminPlayerPunishments from './AdminPlayerPunishments'
 import AdminUserMatchesModal from './AdminUserMatchesModal'
 import AdminUserOwnershipPanel from './AdminUserOwnershipPanel'
 
@@ -342,6 +343,8 @@ export default function AdminUserProfile({
                 </div>
               </dl>
             </div>
+
+            <AdminPlayerPunishments key={user.id} token={token} userId={user.id} nickname={user.username} />
 
             <section className="admin-card-subsection">
               <h3 className="card-title">Ограничения пользователя</h3>

@@ -1,4 +1,5 @@
 pub mod common;
+mod punishments;
 pub mod handlers;
 pub mod types;
 
@@ -10,6 +11,8 @@ use crate::services::report_archives::ARCHIVE_MAX_BODY_BYTES;
 
 pub fn router() -> Router<crate::app::state::SharedAppState> {
     Router::new()
+        .route("/api/reports/punishments/claim", post(punishments::claim))
+        .route("/api/reports/punishments/{id}/result", put(punishments::complete))
         .route("/api/reports", post(handlers::create_report))
         .route(
             "/api/reports/{report_id}/checks/{role}/delivery",

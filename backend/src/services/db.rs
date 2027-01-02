@@ -79,6 +79,33 @@ pub async fn run_migrations(db: &DatabaseConnection) -> Result<()> {
     CreateReferralTables.up(&schema_manager).await?;
     CreateMetricsTables.up(&schema_manager).await?;
     CreatePlayerReportTables.up(&schema_manager).await?;
+    use crate::entities::report_punishment::{Column, Entity};
+    schema_manager
+        .create_table(
+            sea_orm::Schema::new(db.get_database_backend())
+                .create_table_from_entity(Entity)
+                .if_not_exists()
+                .to_owned(),
+        )
+        .await?;
+    for (name, columns) in [
+        (
+            "idx_punishment_queue",
+            vec![Column::ServiceSystemName, Column::Status, Column::CreatedAt],
+        ),
+        ("idx_punishment_report", vec![Column::ReportId]),
+        (
+            "idx_punishment_player",
+            vec![Column::PlayerUuid, Column::CreatedAt],
+        ),
+    ] {
+        let mut index = Index::create();
+        index.name(name).table(Entity).if_not_exists();
+        for column in columns {
+            index.col(column);
+        }
+        schema_manager.create_index(index.to_owned()).await?;
+    }
     AddPlayerReportArchiveBindingColumns
         .up(&schema_manager)
         .await?;

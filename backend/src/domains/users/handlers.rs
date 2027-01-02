@@ -280,3 +280,16 @@ pub async fn get_my_restrictions(
             .collect(),
     ))
 }
+
+pub async fn my_punishments(
+    State(state): AppStateExtractor,
+    headers: HeaderMap,
+) -> HttpResult<Json<crate::domains::reports::types::LibertyBansHistorySource>> {
+    let state = state.read().await;
+    let user = get_user_from_headers(&headers, &state).await?;
+    let provider = state.libertybans.clone();
+    drop(state);
+    let mut history = crate::domains::admin::reports::load_libertybans_history(provider.as_ref(), user.id).await;
+    history.message = None;
+    Ok(Json(history))
+}

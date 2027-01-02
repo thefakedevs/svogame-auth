@@ -123,6 +123,7 @@ export default function ProfilePage({ defaultTab }: { defaultTab?: ProfileTab })
             <div key={activeTab} className="profile-content-stage is-visible">
               {activeTab === 'overview' ? (
                 <ProfileOverviewTab
+                  authToken={authToken}
                   data={data}
                   skinFailed={skinFailed}
                   setSkinFailed={setSkinFailed}

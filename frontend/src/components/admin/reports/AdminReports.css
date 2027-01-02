@@ -702,6 +702,9 @@ body:has(.admin-reports-shell) {
 }
 .report-actions { padding-block: 8px; }
 .report-decision { padding: 0 0 14px; }
+.report-punishment-result { flex-basis: 100%; font-size: 13px; color: var(--reports-orange); }
+.report-punishment-result.APPLIED { color: var(--reports-green); }
+.report-punishment-result.REJECTED, .report-punishment-result.UNKNOWN { color: var(--reports-red); }
 .report-actions form {
   flex-basis: 100%;
   min-width: 0;

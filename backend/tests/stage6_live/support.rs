@@ -660,6 +660,7 @@ fn live_config() -> AppConfig {
     };
     AppConfig {
         binding_address: "127.0.0.1:0".to_string(),
+        velocity_service_name: None,
         discord: DiscordConfig {
             api_base_url: "https://discord.test/api/v10".to_string(),
             oauth2_url: "https://discord.test/oauth".to_string(),

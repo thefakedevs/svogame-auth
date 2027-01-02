@@ -19,6 +19,7 @@ pub(crate) mod metric_player;
 pub(crate) mod metric_player_match_stat;
 pub(crate) mod metric_player_nickname;
 pub(crate) mod player_report;
+pub(crate) mod report_punishment;
 pub(crate) mod player_report_check;
 pub(crate) mod referral_campaign;
 pub(crate) mod referral_campaign_reward;
