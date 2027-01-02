@@ -28,7 +28,20 @@ async fn stream_replay(path: &str, filename: &str, expected: Option<i64>) -> Htt
         return Err(unavailable());
     }
     url.set_path(path);
-    let response = reqwest::Client::builder()
+    let mut builder = reqwest::Client::builder().no_proxy();
+    if url.scheme() == "https"
+        && let Some(ip) = url
+            .host_str()
+            .and_then(|host| host.parse::<std::net::Ipv4Addr>().ok())
+    {
+        // Connect directly to the configured IP while verifying the wildcard certificate.
+        const TLS_HOST: &str = "game.svocraft.xyz";
+        let address =
+            std::net::SocketAddr::from((ip, url.port_or_known_default().ok_or_else(unavailable)?));
+        url.set_host(Some(TLS_HOST)).map_err(|_| unavailable())?;
+        builder = builder.resolve(TLS_HOST, address);
+    }
+    let response = builder
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(std::time::Duration::from_secs(5))
         .read_timeout(std::time::Duration::from_secs(30))
