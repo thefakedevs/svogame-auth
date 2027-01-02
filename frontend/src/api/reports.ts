@@ -59,7 +59,10 @@ export interface ReportFlashbackView {
   ready?: boolean
 }
 
+export type ReviewStatus = 'PENDING' | 'REVIEWED' | 'REJECTED'
+
 export interface ReportBaseView {
+  reviewStatus?: ReviewStatus
   id: string
   createdAt: string
   updatedAt?: string | null

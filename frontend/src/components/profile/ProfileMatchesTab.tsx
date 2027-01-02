@@ -109,6 +109,7 @@ function MatchDetails({ match, playerId, onClose }: { match: MatchResponse; play
           <div className="profile-match-team-list">
             {teams.map(([team, players]) => <TeamPlayers key={team} team={team} players={players} playerId={playerId} score={match.scores?.[team]} isWinner={isWinningTeam(team, match.winningTeam)} />)}
           </div>
+          <a className="btn btn-sm" href={'/api/metrics/matches/' + encodeURIComponent(match.gameId) + '/replay'} download>Скачать реплей</a>
         </section>
       </div>
     </AppPortal>

@@ -72,8 +72,9 @@ pub async fn process_next_delivery(
     let nonce = &compact_id[..25];
     let embeds = serde_json::from_str(&claimed.description)
         .map_err(|error| anyhow::anyhow!("stored metric Discord payload is invalid: {error}"))?;
-    let result =
-        send_channel_embeds_idempotent(discord_config, bot_token, channel_id, embeds, nonce).await;
+    let replay_url = format!("{}/api/metrics/matches/{}/replay", metrics_config.public_base_url.trim_end_matches('/'), claimed.game_id);
+    let result = send_channel_embeds_idempotent(discord_config, bot_token, channel_id, embeds, nonce,
+        ("Скачать реплей", &replay_url)).await;
     match result {
         Ok(sent) => {
             let attempt_count = claimed.attempt_count;

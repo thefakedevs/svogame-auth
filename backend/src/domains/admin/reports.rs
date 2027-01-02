@@ -297,6 +297,7 @@ async fn map_report_response(
         .collect();
 
     Ok(ReportResponse {
+        review_status: report.review_status.clone(),
         id: report.id.to_string(),
         match_id: report.match_id.to_string(),
         submitted_at: report.submitted_at,

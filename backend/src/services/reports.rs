@@ -307,7 +307,7 @@ pub async fn create_report(
     db: &DatabaseConnection,
     service: &AuthenticatedServiceToken,
     input: CreateReportInput,
-) -> Result<ReportBundle, ReportError> {
+) -> Result<(ReportBundle, bool), ReportError> {
     validate_create_input(&input)?;
     let now = Utc::now();
     let tx = db.begin().await?;
@@ -328,6 +328,7 @@ pub async fn create_report(
         service_token_id: Set(service.id),
         service_system_name: Set(service.system_name.clone()),
         recording_id: Set(None),
+        review_status: Set("PENDING".into()),
         archive_status: Set(ARCHIVE_PENDING.to_string()),
         archive_error: Set(None),
         archive_s3_key: Set(None),
@@ -347,7 +348,8 @@ pub async fn create_report(
         .exec_without_returning(&tx)
         .await?;
 
-    if matches!(inserted, TryInsertResult::Inserted(rows) if rows == 1) {
+    let created = matches!(inserted, TryInsertResult::Inserted(rows) if rows == 1);
+    if created {
         for role in [ReportPlayerRole::Reporter, ReportPlayerRole::Reported] {
             let player_uuid = match role {
                 ReportPlayerRole::Reporter => input.reporter.uuid,
@@ -379,7 +381,7 @@ pub async fn create_report(
             "Report ID already exists with different immutable data".to_string(),
         ));
     }
-    Ok(bundle)
+    Ok((bundle, created))
 }
 
 pub async fn get_report_bundle(

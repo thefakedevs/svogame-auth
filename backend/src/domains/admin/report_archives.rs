@@ -11,6 +11,65 @@ use crate::domains::reports::common::parse_canonical_uuid;
 use crate::services::report_archives;
 use crate::services::reports::ReportError;
 
+pub async fn download_match(Path(id): Path<uuid::Uuid>) -> HttpResult<Response> {
+    stream_replay(&format!("matches/{id}"), &format!("match-{id}"), None).await
+}
+
+async fn stream_replay(path: &str, filename: &str, expected: Option<i64>) -> HttpResult<Response> {
+    let unavailable =
+        || HttpError::new(StatusCode::SERVICE_UNAVAILABLE, "Сервер реплеев недоступен");
+    let origin = std::env::var("REPLAY_ORIGIN").map_err(|_| unavailable())?;
+    let token = std::env::var("REPLAY_TOKEN").map_err(|_| unavailable())?;
+    let mut url = reqwest::Url::parse(&origin).map_err(|_| unavailable())?;
+    if token.len() < 32
+        || !(url.scheme() == "https"
+            || (url.scheme() == "http" && matches!(url.host_str(), Some("127.0.0.1" | "[::1]"))))
+    {
+        return Err(unavailable());
+    }
+    url.set_path(path);
+    let response = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(std::time::Duration::from_secs(5))
+        .read_timeout(std::time::Duration::from_secs(30))
+        .build()
+        .map_err(|_| unavailable())?
+        .get(url)
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|_| unavailable())?;
+    if response.status() == StatusCode::NOT_FOUND {
+        return Err(HttpError::not_found(
+            "Запись ещё сохраняется или недоступна",
+        ));
+    }
+    let size = response
+        .content_length()
+        .filter(|n| *n > 0)
+        .ok_or_else(unavailable)?;
+    if response.status() != StatusCode::OK
+        || expected.is_some_and(|n| n as u64 != size)
+        || response
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            != Some("application/zip")
+    {
+        return Err(unavailable());
+    }
+    Response::builder()
+        .header(header::CONTENT_TYPE, "application/zip")
+        .header(
+            header::CONTENT_DISPOSITION,
+            format!("attachment; filename=\"{filename}.zip\""),
+        )
+        .header(header::CACHE_CONTROL, "private, no-store")
+        .header(header::CONTENT_LENGTH, size)
+        .body(Body::from_stream(response.bytes_stream()))
+        .map_err(|_| unavailable())
+}
+
 #[utoipa::path(
     get,
     path = "/api/admin/reports/{report_id}/archive",
@@ -49,9 +108,19 @@ pub async fn download_archive(
     let expected_size = report
         .archive_size_bytes
         .ok_or_else(|| HttpError::new(StatusCode::CONFLICT, "Archive is not confirmed READY"))?;
+    let recording = report.recording_id;
     let s3 = state.s3.clone();
     let bucket = state.config.s3.bucket.clone();
     drop(state);
+
+    if let Some(recording) = recording {
+        let path = format!("reports/{recording}/{report_id}");
+        if let Ok(response) =
+            stream_replay(&path, &format!("report-{report_id}"), Some(expected_size)).await
+        {
+            return Ok(response);
+        }
+    }
 
     let object = s3
         .get_object()

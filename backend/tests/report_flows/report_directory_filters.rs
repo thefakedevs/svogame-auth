@@ -171,6 +171,7 @@ async fn seed_directory_reports(app: &TestApp, service_token_id: Uuid) {
             service_token_id: Set(service_token_id),
             service_system_name: Set(DIRECTORY_SERVICE.to_string()),
             recording_id: Set(recording_id),
+            review_status: Set("PENDING".into()),
             archive_status: Set(archive_status.to_string()),
             archive_error: Set(None),
             archive_s3_key: Set(archive_s3_key),

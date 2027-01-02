@@ -196,6 +196,7 @@ pub struct ReportCheckResponse {
 #[derive(Clone, Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ReportResponse {
+    pub review_status: String,
     pub id: String,
     pub match_id: String,
     pub submitted_at: DateTime<Utc>,
@@ -249,6 +250,7 @@ pub struct ReportNavigationResponse {
 #[derive(Clone, Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ReportListItemResponse {
+    pub review_status: String,
     pub id: String,
     pub match_id: String,
     pub submitted_at: DateTime<Utc>,
@@ -270,6 +272,7 @@ impl From<PlayerReportModel> for ReportListItemResponse {
             submitted_at: report.submitted_at,
             map: report.map_name.clone(),
             mode: report.mode_name.clone(),
+            review_status: report.review_status.clone(),
             reason: report.reason.clone(),
             reporter: ReportPlayerResponse::reporter(&report),
             reported: ReportPlayerResponse::reported(&report),

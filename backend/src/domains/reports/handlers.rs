@@ -54,9 +54,28 @@ pub async fn create_report(
         submitted_at: body.submitted_at,
         record_tick: body.record_tick,
     };
-    let saved = reports::create_report(&state.db, &service, input)
+    let (saved, created) = reports::create_report(&state.db, &service, input)
         .await
         .map_err(map_report_error)?;
+    if created && let Some(token) = state.config.discord.bot_token.clone() {
+        let config = state.config.discord.clone();
+        let report = saved.report.clone();
+        let url = format!("{}/admin/reports/{}", state.config.metrics.public_base_url.trim_end_matches('/'), report.id);
+        tokio::spawn(async move {
+            let channel = std::env::var("REPORT_DISCORD_CHANNEL_ID").unwrap_or_else(|_| "1588637308528099368".into());
+            if channel.is_empty() { return; }
+            let nonce = format!("r{}", &report.id.simple().to_string()[..24]);
+            let description = format!("**{} → {}**\n**Причина**\n{}", report.reporter_name, report.reported_name, report.reason);
+            let embed = serde_json::json!({"title":"Новый репорт", "url":url, "color": 0xf59e0b,
+                "description":description.chars().take(4096).collect::<String>()});
+            for delay in [0, 3, 15] {
+                tokio::time::sleep(std::time::Duration::from_secs(delay)).await;
+                if crate::services::discord::send_channel_embeds_idempotent(&config, &token, &channel,
+                    vec![embed.clone()], &nonce, ("Открыть на сайте", &url)).await.is_ok() { return; }
+            }
+            tracing::warn!(report_id = %report.id, "Discord report notification failed");
+        });
+    }
     Ok(Json(saved.into()))
 }
 

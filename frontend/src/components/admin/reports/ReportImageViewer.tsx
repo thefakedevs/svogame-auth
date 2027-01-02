@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouse
 import AppPortal from '../../../shared/ui/portal/AppPortal'
 import { ReportIcon } from './ReportIcons'
 import type { ReportImageGallery } from './reportImages'
-import { canCompareReportGalleries } from './reportImageUtils'
 import {
   fitScale,
   panTransform,
@@ -33,34 +32,26 @@ export default function ReportImageViewer({
   galleries,
   initialParticipant,
   initialImage,
-  initialCompare,
   onClose,
 }: {
   galleries: [ReportImageGallery, ReportImageGallery]
   initialParticipant: 0 | 1
   initialImage: number
-  initialCompare: boolean
   onClose: () => void
 }) {
   const [participantIndex, setParticipantIndex] = useState<0 | 1>(initialParticipant)
   const [imageIndex, setImageIndex] = useState(initialImage)
-  const [compare, setCompare] = useState(initialCompare)
-  const [synchronized, setSynchronized] = useState(true)
   const [transforms, setTransforms] = useState<[ViewerTransform, ViewerTransform]>(INITIAL_TRANSFORMS)
   const [fitMode, setFitMode] = useState(true)
   const paneRefs = useRef<Array<HTMLDivElement | null>>([])
   const drag = useRef<DragState | null>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
 
-  const compareAvailable = canCompareReportGalleries(galleries)
   const activeGallery = galleries[participantIndex]
   const activeImages = activeGallery.images
   const activeImage = activeImages[Math.min(imageIndex, Math.max(0, activeImages.length - 1))]
   const activeTransform = transforms[participantIndex]
 
-  useEffect(() => {
-    if (compare && !compareAvailable) setCompare(false)
-  }, [compare, compareAvailable])
 
   useEffect(() => {
     const previousBody = document.body.style.overflow
@@ -77,7 +68,6 @@ export default function ReportImageViewer({
   const updateTransform = (pane: number, next: ViewerTransform) => {
     setFitMode(false)
     setTransforms((current) => {
-      if (compare && synchronized) return [next, next]
       const updated: [ViewerTransform, ViewerTransform] = [...current]
       updated[pane] = next
       return updated
@@ -92,18 +82,15 @@ export default function ReportImageViewer({
   }, [])
 
   const resetToFit = useCallback((pane: number) => {
-    const scale = compare && synchronized
-      ? Math.min(calculateFit(0), calculateFit(1))
-      : calculateFit(pane)
+    const scale = calculateFit(pane)
     const next = resetViewerTransform(scale)
     setFitMode(true)
     setTransforms((current) => {
-      if (compare && synchronized) return [next, next]
       const updated: [ViewerTransform, ViewerTransform] = [...current]
       updated[pane] = next
       return updated
     })
-  }, [calculateFit, compare, synchronized])
+  }, [calculateFit])
 
   const resetAllToFit = useCallback(() => {
     resetToFit(0)
@@ -119,7 +106,7 @@ export default function ReportImageViewer({
       window.cancelAnimationFrame(frame)
       window.removeEventListener('resize', onResize)
     }
-  }, [activeImage?.id, compare, synchronized, resetAllToFit])
+  }, [activeImage?.id, resetAllToFit])
 
   const switchParticipant = (pane: 0 | 1) => {
     setParticipantIndex(pane)
@@ -293,26 +280,6 @@ export default function ReportImageViewer({
             ))}
           </div>
           <div className="reports-viewer-actions">
-            <button
-              type="button"
-              className={compare ? 'is-active' : ''}
-              disabled={!compareAvailable}
-              title={compareAvailable ? 'Сравнить снимки двух игроков' : 'Для сравнения нужны оба доступных изображения'}
-              onClick={() => setCompare((value) => !value)}
-            >
-              <ReportIcon name="columns" size={16} /> Сравнить
-            </button>
-            {compare ? (
-              <button
-                type="button"
-                className={synchronized ? 'is-active' : ''}
-                aria-pressed={synchronized}
-                onClick={() => setSynchronized((value) => !value)}
-                title="Синхронное масштабирование и перемещение"
-              >
-                <ReportIcon name="sync" size={16} /> {synchronized ? 'Синхронно' : 'Независимо'}
-              </button>
-            ) : null}
             <button type="button" aria-label="Уменьшить" onClick={() => zoom(participantIndex, activeTransform.scale / 1.2)}>
               <ReportIcon name="minus" size={17} />
             </button>
@@ -330,8 +297,8 @@ export default function ReportImageViewer({
           </div>
         </header>
 
-        <div className={`reports-viewer-stage ${compare ? 'is-compare' : ''}`}>
-          {compare ? <>{renderPane(0)}{renderPane(1)}</> : renderPane(participantIndex)}
+        <div className="reports-viewer-stage">
+          {renderPane(participantIndex)}
         </div>
 
         <footer className="reports-viewer-footer">

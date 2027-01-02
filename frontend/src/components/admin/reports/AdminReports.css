@@ -694,8 +694,42 @@ body:has(.admin-reports-shell) {
   max-width: 360px;
 }
 
+.report-actions, .report-actions form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.report-actions { padding-block: 8px; }
+.report-decision { padding: 0 0 14px; }
+.report-actions form {
+  flex-basis: 100%;
+  min-width: 0;
+  align-items: stretch;
+}
+.report-actions .ui-input {
+  width: auto;
+  min-width: 0;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+.report-actions input.ui-input { flex: 1 1 180px; }
+.report-actions .btn { max-width: 100%; overflow-wrap: anywhere; }
+.report-actions .btn[aria-pressed="true"] {
+  box-shadow: inset 0 -2px currentColor;
+}
+@media (max-width: 600px) {
+  .report-decision .report-review, .report-actions input.ui-input { flex-basis: 100%; }
+  .report-actions .btn { flex-grow: 1; }
+}
+.report-review { display: block; font-size: 12px; color: #ffd184; margin-right: auto; }
+.report-review.REVIEWED { color: #72dfb7; }
+.report-review.REJECTED { color: #ff9999; }
 .reports-reason-section {
   margin-block: 18px;
+  padding: 16px 20px;
+  border-left: 4px solid var(--reports-orange);
+  background: #fbb44a10;
 }
 
 .reports-reason-section h2 {
@@ -704,7 +738,8 @@ body:has(.admin-reports-shell) {
 }
 
 .reports-reason-section p {
-  font-size: 15px;
+  font-weight: 600;
+  font-size: 18px;
   line-height: 1.55;
   white-space: pre-wrap;
   overflow-wrap: anywhere;

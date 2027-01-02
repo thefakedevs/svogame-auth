@@ -255,7 +255,7 @@ export default function ReportParticipantCard({
   historyLoading,
   historyUnavailable,
   onRetryHistory,
-  collisionIds = [],
+  actions,
   onOpenImage,
 }: {
   participant: ReportParticipantView
@@ -264,7 +264,7 @@ export default function ReportParticipantCard({
   historyLoading: boolean
   historyUnavailable: boolean
   onRetryHistory: () => void
-  collisionIds?: readonly string[]
+  actions?: React.ReactNode
   onOpenImage: (imageIndex: number) => void
 }) {
   const checkLink = getReportCheckLink(participant.check, participant)
@@ -287,18 +287,6 @@ export default function ReportParticipantCard({
           <span className="reports-participant-team" style={{ '--team-color': team.color } as CSSProperties}>
             <span className="reports-team-dot" />{team.label}
           </span>
-          <span className="reports-participant-uuid">
-            <span>UUID</span>
-            <code>{formatShortReportId(participant.playerUuid, collisionIds)}</code>
-            <CopyButton value={participant.playerUuid} label="UUID игрока" />
-          </span>
-          {check.checkId ? (
-            <span className="reports-participant-uuid">
-              <span>Check ID</span>
-              <code>{formatShortReportId(check.checkId)}</code>
-              <CopyButton value={check.checkId} label="ID проверки" />
-            </span>
-          ) : null}
         </div>
         {participant.siteAccountId ? (
           <AdminLink className="reports-profile-link" href={adminUserPath(participant.siteAccountId)} title="Открыть профиль">
@@ -308,6 +296,7 @@ export default function ReportParticipantCard({
         ) : null}
       </header>
 
+      {actions}
       <div className="reports-participant-check">
         <ReportStatusIndicator check={check} role={participant.role} materialsOverride={materials} />
         <div className="reports-participant-check-text">

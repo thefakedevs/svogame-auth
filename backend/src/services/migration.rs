@@ -3522,6 +3522,12 @@ impl MigrationTrait for CreatePlayerReportTables {
             .create_table(player_report_check_table_statement())
             .await?;
 
+        if !manager.has_column("player_report", "review_status").await? {
+            manager.alter_table(Table::alter()
+                .table(PlayerReport::Table)
+                .add_column(ColumnDef::new(sea_orm::sea_query::Alias::new("review_status")).string().not_null().default("PENDING"))
+                .to_owned()).await?;
+        }
         let backend = manager.get_database_backend();
         if !matches!(backend, DatabaseBackend::Postgres | DatabaseBackend::Sqlite) {
             return Ok(());

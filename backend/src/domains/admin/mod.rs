@@ -7,6 +7,7 @@ pub mod report_archive_uploaders;
 pub mod report_archives;
 pub mod report_checks;
 pub mod reports;
+mod report_actions;
 pub mod service_tokens;
 pub mod skins;
 pub mod squads;
@@ -67,6 +68,8 @@ pub fn router() -> Router<crate::app::state::SharedAppState> {
             "/api/admin/users/{user_id}/revoke-superuser",
             post(handlers::revoke_superuser),
         )
+        .route("/api/admin/reports/{report_id}/decision", post(report_actions::decide))
+        .route("/api/admin/reports/{report_id}/punishment", post(report_actions::punish))
         .route("/api/admin/reports", get(reports::list_reports))
         .route("/api/admin/reports/{report_id}", get(reports::get_report))
         .route(

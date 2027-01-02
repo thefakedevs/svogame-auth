@@ -80,6 +80,7 @@ function MatchDetailsModal({ match, playerId, onClose }: { match: MatchResponse;
             )
           })}
         </div>
+          <a className="btn btn-sm" href={'/api/metrics/matches/' + encodeURIComponent(match.gameId) + '/replay'} download>Скачать реплей</a>
       </section>
     </div>
   )

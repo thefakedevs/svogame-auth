@@ -1,3 +1,4 @@
+import { ReviewBadge } from './ReportActions'
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { ApiError, isAbortError, toDisplayError } from '../../../api/http'
 import type {
@@ -116,6 +117,7 @@ function ReportRow({
       <td data-label="Автор"><PersonCell person={item.author} /></td>
       <td data-label="Указанный игрок"><PersonCell person={item.target} /></td>
       <td className="reports-reason-cell" data-label="Причина">
+        <ReviewBadge status={item.reviewStatus} />
         <span title={item.reason}>{item.reason}</span>
         <small className="reports-row-map-secondary">{item.map} · {item.mode}</small>
       </td>

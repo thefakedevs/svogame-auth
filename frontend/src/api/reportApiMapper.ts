@@ -57,6 +57,7 @@ export interface ReportApiArchiveResponse {
 }
 
 export interface ReportApiDetailResponse {
+  reviewStatus?: ReportDetailView['reviewStatus']
   id: string
   matchId: string
   submittedAt: string
@@ -73,6 +74,7 @@ export interface ReportApiDetailResponse {
 }
 
 export interface ReportApiListItemResponse {
+  reviewStatus?: ReportDetailView['reviewStatus']
   id: string
   matchId: string
   submittedAt: string
@@ -374,6 +376,7 @@ export function mapApiReportDetail(response: ReportApiDetailResponse): ReportDet
     id: response.id,
     createdAt: response.submittedAt,
     updatedAt: response.updatedAt,
+    reviewStatus: response.reviewStatus ?? 'PENDING',
     reason: response.reason,
     matchId: response.matchId,
     recordTick: response.recordTick,
@@ -393,6 +396,7 @@ export function mapApiDetailToList(report: ReportDetailView): ReportListItemView
     id: report.id,
     createdAt: report.createdAt,
     updatedAt: report.updatedAt,
+    reviewStatus: report.reviewStatus,
     reason: report.reason,
     map: report.map,
     mode: report.mode,
@@ -456,6 +460,7 @@ export function mapApiListItem(response: ReportApiListItemResponse): ReportListI
   return {
     id: response.id,
     createdAt: response.submittedAt,
+    reviewStatus: response.reviewStatus ?? 'PENDING',
     reason: response.reason,
     map: response.map,
     mode: response.mode,

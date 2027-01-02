@@ -293,6 +293,22 @@ async fn openapi_documents_report_routes() {
 
 #[tokio::test]
 #[serial]
+async fn review_requires_admin_and_cannot_overwrite_another_decision() {
+    let app = TestApp::spawn().await;
+    let admin = app.issue_user_token("ReportAdmin", true, &[]).await;
+    let service = app.create_service_token(&admin, "review-service").await;
+    create_report(&app, &service).await;
+    let path = format!("/api/admin/reports/{REPORT_ID}/decision");
+    let body = serde_json::json!({"status":"REJECTED"});
+    assert!(!app.post_json(&path, &service, body.clone()).await.status().is_success());
+    assert_eq!(report_model(&app, REPORT_ID).await.review_status, "PENDING");
+    assert!(app.post_json(&path, &admin.access_token, body).await.status().is_success());
+    assert_eq!(app.post_json(&path, &admin.access_token, serde_json::json!({"status":"REVIEWED"})).await.status(), reqwest::StatusCode::CONFLICT);
+    assert_eq!(report_model(&app, REPORT_ID).await.review_status, "REJECTED");
+}
+
+#[tokio::test]
+#[serial]
 async fn report_is_saved_without_materials_and_repeat_is_idempotent() {
     let app = TestApp::spawn().await;
     let admin = app.issue_user_token("ReportAdmin", true, &[]).await;

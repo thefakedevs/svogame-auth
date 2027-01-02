@@ -60,6 +60,8 @@ struct SendMessageRequest<'a> {
     content: Option<&'a str>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     embeds: Vec<Value>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    components: Vec<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     nonce: Option<&'a str>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -191,6 +193,7 @@ pub async fn send_channel_message(
         .json(&SendMessageRequest {
             content: Some(content),
             embeds: Vec::new(),
+            components: Vec::new(),
             nonce: None,
             enforce_nonce: false,
         })
@@ -233,8 +236,10 @@ pub async fn send_channel_embeds_idempotent(
     channel_id: &str,
     embeds: Vec<Value>,
     nonce: &str,
+    link: (&str, &str),
 ) -> std::result::Result<DiscordBotMessageResult, DiscordApiError> {
-    send_channel_embeds_with_nonce(config, bot_token, channel_id, embeds, Some(nonce)).await
+    let components = vec![serde_json::json!({"type":1,"components":[{"type":2,"style":5,"label":link.0,"url":link.1}]})];
+    send_channel_embeds_with_nonce(config, bot_token, channel_id, embeds, Some(nonce), components).await
 }
 
 async fn send_channel_embed_with_nonce(
@@ -246,7 +251,7 @@ async fn send_channel_embed_with_nonce(
 ) -> std::result::Result<DiscordBotMessageResult, DiscordApiError> {
     let embed = serde_json::to_value(embed)
         .map_err(|error| DiscordApiError::Transport(error.to_string()))?;
-    send_channel_embeds_with_nonce(config, bot_token, channel_id, vec![embed], nonce).await
+    send_channel_embeds_with_nonce(config, bot_token, channel_id, vec![embed], nonce, Vec::new()).await
 }
 
 async fn send_channel_embeds_with_nonce(
@@ -255,6 +260,7 @@ async fn send_channel_embeds_with_nonce(
     channel_id: &str,
     embeds: Vec<Value>,
     nonce: Option<&str>,
+    components: Vec<Value>,
 ) -> std::result::Result<DiscordBotMessageResult, DiscordApiError> {
     let client =
         build_client(config).map_err(|error| DiscordApiError::Transport(error.to_string()))?;
@@ -267,6 +273,7 @@ async fn send_channel_embeds_with_nonce(
         .json(&SendMessageRequest {
             content: None,
             embeds,
+            components,
             nonce,
             enforce_nonce: nonce.is_some(),
         })

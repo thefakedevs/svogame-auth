@@ -21,6 +21,7 @@ pub struct Model {
     pub service_token_id: Uuid,
     pub service_system_name: String,
     pub recording_id: Option<Uuid>,
+    pub review_status: String,
     pub archive_status: String,
     #[sea_orm(column_type = "Text")]
     pub archive_error: Option<String>,

@@ -10,6 +10,7 @@ pub fn router() -> Router<crate::app::state::SharedAppState> {
             "/api/metrics/timeline/{game_id}",
             post(handlers::ingest_timeline),
         )
+        .route("/api/metrics/matches/{game_id}/replay", get(crate::domains::admin::report_archives::download_match))
         .route("/api/metrics/matches/{game_id}", get(handlers::get_match))
         .route(
             "/api/metrics/matches/{game_id}/players",

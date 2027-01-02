@@ -15,7 +15,8 @@ import { ReportIcon } from './ReportIcons'
 import ReportImageViewer from './ReportImageViewer'
 import ReportParticipantCard from './ReportParticipantCard'
 import ReportTechnicalInfo from './ReportTechnicalInfo'
-import { canCompareReportGalleries, useReportImageGalleries } from './reportImages'
+import { ReportDecision, PlayerActions } from './ReportActions'
+import { useReportImageGalleries } from './reportImages'
 import {
   formatReportDateTime,
   formatShortReportId,
@@ -36,7 +37,7 @@ import {
 } from './reportNavigation'
 
 type Direction = 'previous' | 'next'
-type ViewerState = { participantIndex: 0 | 1; imageIndex: number; compare: boolean }
+type ViewerState = { participantIndex: 0 | 1; imageIndex: number }
 
 function isEditableTarget(target: EventTarget | null) {
   if (!(target instanceof HTMLElement)) return false
@@ -98,8 +99,8 @@ function ReportDetailContent({
     return () => window.removeEventListener('keydown', onKeyDown)
   })
 
-  const openImage = (participantIndex: 0 | 1, imageIndex: number, compare: boolean) => {
-    setViewer({ participantIndex, imageIndex, compare })
+  const openImage = (participantIndex: 0 | 1, imageIndex: number) => {
+    setViewer({ participantIndex, imageIndex })
   }
 
   return (
@@ -142,6 +143,7 @@ function ReportDetailContent({
       </section>
 
       <section className="reports-reason-section">
+        <ReportDecision report={report} token={token} enabled={source.kind === 'api'} refresh={onRefresh} />
         <h2>Причина жалобы</h2>
         <p className={reasonExpanded || !reasonExpandable ? '' : 'is-collapsed'}>{report.reason}</p>
         {reasonExpandable ? (
@@ -164,17 +166,6 @@ function ReportDetailContent({
         ))}
       </div>
 
-      <div className="reports-participants-toolbar">
-        <span>Скриншоты участников</span>
-        <button
-          type="button"
-          disabled={!canCompareReportGalleries(galleries)}
-          title={canCompareReportGalleries(galleries) ? 'Сравнить снимки двух игроков' : 'Для сравнения нужны оба доступных изображения'}
-          onClick={() => openImage(mobileParticipant, 0, true)}
-        >
-          <ReportIcon name="columns" size={15} /> Сравнить снимки
-        </button>
-      </div>
 
       <div className="reports-participants">
         {report.participants.map((participant, index) => (
@@ -186,8 +177,10 @@ function ReportDetailContent({
               historyLoading={historyLoading}
               historyUnavailable={Boolean(historyError)}
               onRetryHistory={onRetryHistory}
-              collisionIds={report.participants.map((item) => item.playerUuid)}
-              onOpenImage={(imageIndex) => openImage(index as 0 | 1, imageIndex, false)}
+              actions={source.kind === 'api' && (report.reviewStatus ?? 'PENDING') === 'PENDING' ? (
+                <PlayerActions report={report} participant={participant} token={token} refresh={onRetryHistory} />
+              ) : null}
+              onOpenImage={(imageIndex) => openImage(index as 0 | 1, imageIndex)}
             />
           </div>
         ))}
@@ -197,11 +190,10 @@ function ReportDetailContent({
 
       {viewer ? (
         <ReportImageViewer
-          key={`${report.id}:${viewer.participantIndex}:${viewer.imageIndex}:${viewer.compare}`}
+          key={`${report.id}:${viewer.participantIndex}:${viewer.imageIndex}`}
           galleries={galleries}
           initialParticipant={viewer.participantIndex}
           initialImage={viewer.imageIndex}
-          initialCompare={viewer.compare}
           onClose={() => setViewer(null)}
         />
       ) : null}
